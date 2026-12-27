@@ -7,13 +7,13 @@ const n = (x) => (x == null ? NaN : NUM[x.toLowerCase()] ?? parseFloat(x));
 /** Turns "in 5 minutes", "at 6:30 pm" or "tomorrow at 9" into a time. */
 export function when(t, now = new Date()) {
   const s = ` ${t.toLowerCase().replace(/([ap])\.\s?m\.?/g, "$1m")} `;
-  let m = s.match(/(\d+(?:\.\d+)?|half|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|ek|do|teen|char|pa+nch|das|pandrah|bees|tees)\s*(?:an\s+)?(second|sec|minute|minut|min|hour|ghante|ghanta|day|din)s?\b/);
-  if (m && /\b(in|after|for|baad|timer|mein|me)\b/.test(s)) return new Date(+now + n(m[1]) * { s: 1e3, m: 6e4, h: 36e5, g: 36e5, d: 864e5 }[m[2][0]]);
+  let m = s.match(/(\d+(?:\.\d+)?|half|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|ek|do|teen|char|pa+nch|das|pandrah|bees|tees)\s*(?:an\s+)?(second|sec|minute|minut|minat|min|hour|ghante|ghanta|day|din)s?\b/);
+  if (m && /\b(in|after|for|baad|bad|timer|mein|men|me)\b/.test(s)) return new Date(+now + n(m[1]) * { s: 1e3, m: 6e4, h: 36e5, g: 36e5, d: 864e5 }[m[2][0]]);
   m = s.match(/(?:\bat|\bby|@|\bfor|baje|\bkal|\btomorrow|\btoday)?\s(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm|baje|o'?clock)?\b/);
   if (!m || (!m[3] && !m[2] && !/\b(at|by|for|kal|tomorrow)\s+\d/.test(s))) return null;
   let h = +m[1]; const min = +(m[2] || 0);
   if (h > 23 || min > 59) return null;
-  const night = /\b(evening|night|afternoon|shaam|raat|dopahar)\b/.test(s), morning = /\b(morning|subah)\b/.test(s);
+  const night = /\b(evening|night|afternoon|shaam|sham|raat|rat|dopahar)\b/.test(s), morning = /\b(morning|subah)\b/.test(s);
   if ((m[3] === "pm" || night) && h < 12) h += 12;
   if (m[3] === "am" && h === 12) h = 0;
   const d = new Date(now); d.setHours(h, min, 0, 0);
@@ -24,6 +24,16 @@ export function when(t, now = new Date()) {
 export const clock = (d) => new Date(d).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true });
 export const sayWhen = (d) => { const x = new Date(d), t = new Date(), k = (y) => y.toDateString(); const m = new Date(t); m.setDate(m.getDate() + 1); return `${k(x) === k(t) ? "today" : k(x) === k(m) ? "tomorrow" : x.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })} at ${clock(x)}`; };
 const list = (kind) => all("SELECT * FROM item WHERE kind=? AND done=0 ORDER BY COALESCE(due,at)", kind);
+const JOKES = ["I told my laptop I needed a break. It said it would go to sleep.", "Why was the computer cold? It left its Windows open.", "I would tell you a joke about Wi-Fi, but you might not get it.", "My favourite exercise is jumping to conclusions. It needs no internet."];
+let joke = Math.floor(Math.random() * JOKES.length);
+const callsYou = () => all("SELECT text FROM fact WHERE text LIKE 'My name is %' ORDER BY id DESC LIMIT 1")[0]?.text.slice(11) || "";
+const TALKS = {
+  me: () => (callsYou() ? `You are ${callsYou()}.` : "You haven't told me your name yet. Say my name is, and then your name."),
+  you: () => "I'm Dhruv, your assistant on this laptop.", maker: () => "Prabhat Creatives made me.",
+  can: () => "I can open apps, message and call on WhatsApp, play music, set reminders, find files and look after this laptop. Just ask.",
+  hello: () => "Hello. What can I do for you?", how: () => "All good here. What can I do for you?", thanks: () => "Any time.", night: () => "Good night. Sleep well.",
+  joke: () => JOKES[joke++ % JOKES.length],
+};
 const add = (kind, text, due = null, repeat = null) => run("INSERT INTO item(at,kind,text,due,repeat) VALUES(?,?,?,?,?)", Date.now(), kind, text, due, repeat);
 
 export function due(now = Date.now()) {
@@ -60,6 +70,10 @@ export default [
     const e = all("SELECT * FROM item WHERE done=0 AND kind IN ('event','reminder') AND due<? ORDER BY due", +day), t = list("todo"), hr = new Date().getHours();
     return { say: [`Good ${hr < 12 ? "morning" : hr < 17 ? "afternoon" : "evening"}. It's ${clock(Date.now())}.`, w, e.length ? `Today: ${e.map((i) => `${i.text} at ${clock(i.due)}`).join(", ")}.` : "Nothing is planned today.", t.length ? `${t.length} on your to-do list, first is ${t[0].text}.` : "", h.length ? `In the news: ${h.slice(0, 2).join(". ")}.` : ""].filter(Boolean).join(" ") }; } },
   { name: "subtitles", desc: "Show or hide the words he says on the screen", params: { on: "true or false" }, run: async ({ on }) => { const x = String(on) !== "false"; setSetting("subtitles", x); return { say: `Subtitles are ${x ? "on" : "off"}.`, changed: true }; } },
+  { name: "small_talk", hidden: true, desc: "Greetings, who Dhruv is, the user's name, a joke", params: { about: "me, you, maker, can, hello, how, thanks, night or joke" }, run: async ({ about }) => ({ say: (TALKS[about] || TALKS.hello)() }) },
+  { name: "sum", hidden: true, desc: "Work out two numbers", params: { a: "number", op: "plus, minus, times, divided by, percent of", b: "number" }, run: async ({ a, op, b }) => {
+    const x = +a, y = +b, o = String(op); if (/div|bhag/.test(o) && !y) return { say: "Nothing can be divided by zero." };
+    const r = /plus|jod/.test(o) ? x + y : /minus/.test(o) ? x - y : /div|bhag/.test(o) ? x / y : /percent/.test(o) ? (x * y) / 100 : x * y; return { say: `That's ${+r.toFixed(4)}.` }; } },
   { name: "time", desc: "Time and date", params: {}, run: async () => ({ say: `It's ${clock(Date.now())}, ${new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}.` }) },
   { name: "my_name", desc: "Remember the user's own name", params: { name: "their name" }, run: async ({ name }) => { for (const f of all("SELECT id FROM fact WHERE text LIKE 'My name is %'")) run("DELETE FROM fact WHERE id=?", f.id); addFact(`My name is ${name}`); return { say: `Got it, ${name.split(" ")[0]}.` }; } },
   { name: "remember", desc: "Remember a fact about the user", params: { fact: "the fact" }, run: async ({ fact }) => { if (/\b(password|passcode|pin|otp|cvv)\b/i.test(fact) && /\d{3,}|\bis\b/i.test(fact)) return { say: "I don't keep passwords or PINs in my memory." }; addFact(fact); const c = fact.match(/^my city is ([\p{L} ]+)/iu); if (c) setSetting("city", c[1].trim()); return { say: "I'll remember that." }; } },

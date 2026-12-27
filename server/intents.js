@@ -7,7 +7,33 @@ const OPEN = "(?:kholo|khol|kholiye|kholna|kholdo|chalu|chalao|start|open)", DO 
 const VOL = "(?:volume|valyum|volyum|vol|sound|awaz|awaaz|avaj|avaz|avas|avaja)", BRI = "(?:brightness|braitnes|braitanes|roshni|screen light)";
 const UP = "(?:up|louder|increase|raise|badhao|badha|badhav|tez|tej|jyada|zyada|upar)", DOWN = "(?:down|quieter|lower|decrease|reduce|kam|ghatao|dhima|dhire|niche)";
 const R = (s, tool, args = () => ({})) => [new RegExp(`^(?:${s.replace(/aa/g, "a")})$`, "id"), tool, args];
+/** "5 मिनट" as his clock reads it: "5 minutes". */
+const span = (t) => t.replace(/\bmin[aiu]?t(?:e|on)?\b/g, "minutes").replace(/\bghant[ae]\b/g, "hours").replace(/\bsekand\b/g, "seconds");
+const HAI = "(?: hai| hain)?", TELL = "(?: batao| bata do| sunao| suna do)?", TALK = (s, about) => R(s, "small_talk", () => ({ about }));
+const LAP = "(?:laptop|la[iy]?patop|computer|kampyutar)";
 const RULES = [
+  /* Everyday talk that must work at once, with no key and no internet. */
+  TALK(`(?:whats|what is|tell me|say|do you know) my name|who am i|mer[ae] na+m kya${HAI}|main? kaun (?:hun|hu|hoon)`, "me"),
+  TALK(`(?:whats|what is) your name|who are you|(?:tumhara|apka|aapka|tera) na+m kya${HAI}|(?:tum|aap|ap|tu) kaun (?:ho|hain|hai)`, "you"),
+  TALK("who (?:made|built|created) you|(?:tumhen?|apko|aapko|tujhe) kisa?ne ban[ay]+(?: hai)?", "maker"),
+  TALK("(?:what (?:all )?can you do|help(?: me)?|what do you do)|(?:tum|aap|ap) (?:kya kya|kya) kar sak[ae]*te (?:ho|hain)", "can"),
+  TALK("(?:hello|hi|hey|namaste|namaskar)(?: dhruv)?", "hello"),
+  TALK("how are you(?: doing)?(?: today)?|(?:tum |aap |ap )?kaise (?:ho|hain)(?: tum| aap| ap)?", "how"),
+  TALK("(?:thank you|thanks)(?: so much| a lot| very much)?(?: dhruv)?|dhanya?vad|shukriya", "thanks"),
+  TALK("good night(?: dhruv)?|shubh ratri", "night"),
+  TALK(`(?:tell me |say |tell )?(?:a |another )?joke|(?:ek |koi )?(?:aur )?(?:joke?|chutak[ua]la)${TELL}`, "joke"),
+  R("(?:(?:whats|what is|calculate|how much is) )?(\\d+(?:\\.\\d+)?) (plus|minus|times|into|multiplied by|divided by|percent of|x|guna|jod|bhag)(?: by)? (\\d+(?:\\.\\d+)?)(?: kitna hota hai| kitna hai| kya hai)?", "sum", (g, l) => ({ a: l(1), op: l(2), b: l(3) })),
+  R(`(?:abhi )?(?:time|samay|taim) (?:kya|kitna) (?:hua|ho gaya|ho raha)${HAI}|(?:what|which) day is (?:it|today)(?: today)?|aj (?:kaun ?sa |kya |kaun ?si )?(?:din|date|det|tarikh)(?: kya)?${HAI}`, "time"),
+  R("(?:mujhe )?((?:(?:kal|aj|subah|sham|rat|dopahar)(?: ko)? )*\\S+ (?:minute|minat|minut|min|ghante|ghanta|baje|second|sekand)(?: baad| bad| me| men| mein| par)?) (?:mujhe )?(.+?)(?: ki| ka| ke liye)? (?:yad dil[aiyo]+n?a?|remind (?:karna|karo))", "remind", (g, l) => ({ when: span(l(1)), text: g(2) })),
+  R("(.+?) ka (?:timer|taima?r)(?: lagao| laga do| lagado| set karo| chalu karo)?", "timer", (g, l) => ({ length: span(l(1)) })),
+  R(`(?:${LAP} (?:ki )?)?(?:battery|bait[ae]?ri|betri) kita?ni(?: bachi| baki)?${HAI}`, "battery"),
+  R("skrin(?:a)?sho?t(?: lo| le lo| lelo| khincho)?", "screenshot"),
+  R(`${LAP} (?:ko )?lok(?: karo| kar do)?`, "lock_laptop"),
+  R("(?:v[a-z]*i|wi)[ -]?(?:ph|f)[a-z]*i(?: ko)? (on|off|band|chalu)" + DO, "radio", (g, l) => ({ which: "wifi", on: /on|chalu/.test(l(1)) })),
+  R("(?:gana|gane|music|song)(?: ko)? (?:roko|rok do|band)" + DO, "media", () => ({ action: "pause" })),
+  R("(?:aga?la|next) (?:gana|song)" + "(?: chalao| lagao| bajao)?", "media", () => ({ action: "next" })), R("(?:pich+h?a?la|previous) (?:gana|song)(?: chalao| lagao| bajao)?", "media", () => ({ action: "previous" })),
+  R("(.+?) (?:ka )?(?:gana|gane|song) (?:chalao|chala do|lagao|laga do|bajao|baja do|sunao|play karo)", "play", (g) => ({ query: g(1), where: "youtube" })),
+  R(`(?:aj ki |aj ka |taza )?(?:khabaren|khabren|khabar|samachar|news|nyuz)${TELL}(?: kya hai)?`, "news", () => ({ topic: "" })),
   R("(?:please )?(?:show|turn on|enable|start|give)(?: me)?(?: the| your)? ?(?:subtitles?|captions?|sabt[a-z]*tl?|sabat[a-z]*l)(?: on)?|(?:subtitles?|captions?|sabt[a-z]*tl?|sabat[a-z]*l) (?:on|dikhao|chalu|show|lagao)" + DO, "subtitles", () => ({ on: true })),
   R("(?:hide|turn off|disable|stop|remove)(?: the| your)? ?(?:subtitles?|captions?|sabt[a-z]*tl?|sabat[a-z]*l)(?: off)?|(?:subtitles?|captions?|sabt[a-z]*tl?|sabat[a-z]*l) (?:off|band|hatao|chhupao|mat dikhao)" + DO, "subtitles", () => ({ on: false })),
   R(`(?:${VOL})(?: ko| to| level| at| ki| par)* (\\d+)(?: percent| par| pe)?${DO}`, "set_volume", (g) => ({ level: g(1) })),
@@ -154,7 +180,7 @@ export function wake(text) {
   return null;
 }
 /** The request that follows a misheard name: the longest ending that is a command. */
-export function afterName(text) { const w = clean(text).split(" "); for (let i = 1; i < Math.min(w.length, 7); i++) { const r = w.slice(i).join(" "); if (commands(r)) return r; } return ""; }
+export function afterName(text) { const w = clean(text).split(" "); for (let i = 1; i < Math.min(w.length, 7); i++) { const r = w.slice(i).join(" "), c = commands(r); if (c && c.some((x) => x.tool !== "small_talk" && x.tool !== "sum")) return r; } return ""; }
 /** English ears turn "ध्रुव" into words like "Draw a" or "Drift". Worth hearing once more as Hindi. */
 export const maybeHindi = (text) => /^\W*(?:hey |he |ok |the |a )?(?:d|dh|t|th)r[a-z]*\b/i.test(text.trim());
 /** His name was heard as a sound at the start. The words only have to agree that it wasn't ordinary talk, like "she drew a picture". */
