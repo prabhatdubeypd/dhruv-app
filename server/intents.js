@@ -1,4 +1,4 @@
-import { latin } from "./match.js";
+import { latin, score } from "./match.js";
 
 /* Everyday commands, understood without any AI. English, Hindi and Hinglish.
    Hindi is matched by its sound in English letters, then the person's own words are put back. */
@@ -68,8 +68,9 @@ const RULES = [
   R("(?:whats ?app|message|text|msg) (.+?) (?:saying|that|ki) (.+)", "whatsapp_send", (g) => ({ to: g(1), text: g(2) })),
   R("(?:send|tell) (.+?) (?:a )?(?:whats ?app )?(?:message|on whats ?app)(?: saying| that)? (.+)", "whatsapp_send", (g) => ({ to: g(1), text: g(2) })),
   R("(.+?) ko (?:whats ?app|vhatsaep|vhatsap|vatsaep|message|mesej|maisej)(?: par| pe| message)*(?: karo| bhejo| bhej do| kar do| likho)(?: ki| ke)? (.+)", "whatsapp_send", (g) => ({ to: g(1), text: g(2) })),
-  R("(?:open|launch|start) whats ?app and (?:then )?(video )?call (?:to )?(.+)", "whatsapp_call", (g) => ({ to: g(2), video: !!g(1) })),
+  R("(?:open|launch|start) whats ?app and (?:then )?(video )?(?:call|khol|kol|kaul) (?:to )?(.+)", "whatsapp_call", (g) => ({ to: g(2), video: !!g(1) })),
   R("(?:open|launch|start) whats ?app and (?:then )?(?:send|message|text|tell) (?:a )?(?:message )?(?:to )?(.+?) (?:saying|that) (.+)", "whatsapp_send", (g) => ({ to: g(1), text: g(2) })),
+  R("(?:open|launch|start) whats ?app and (?:then )?(?:search|find|open|show)(?: for)? (.+?)(?: (?:on|in)(?: whats ?app)?)?|(?:search|find) (?:for )?(.+?) (?:on|in) whats ?app", "whatsapp_open", (g) => ({ to: g(1) || g(2) })),
   R("(?:make a )?(?:video call|vidiyo kol) (?:to )?(.+?)(?: on whats ?app)?|(.+?) ko (?:video call|vidiyo kol)" + DO, "whatsapp_call", (g) => ({ to: g(1) || g(2), video: true })),
   R("open (?:and |& )?(?:then )?call (.+)|(?:open|find) (.+?) and (?:then )?call(?: (?:her|him|them|it))?", "whatsapp_call", (g) => ({ to: g(1) || g(2) })),
   R("(?:whats ?app )?(?:call|phone|ring) (?:to )?(.+?)(?: on whats ?app)?", "whatsapp_call", (g) => ({ to: g(1) })),
@@ -145,6 +146,9 @@ const RULES = [
   R(`(?:open|launch|start)(?: up| the| my)? (.+?)(?: ${W})?(?: please)?|(.+?)(?: ${W})? (?:ko )?${OPEN}${DO}`, "OPEN", (g) => ({ name: g(1) || g(2) })),
 ];
 
+/** Another version of him, like the phone one, can add its own commands. They are tried first. */
+export const addRules = (make) => { RULES.unshift(...make(R)); };
+
 const NAME = "(?:dhruv[a-z]?|dh?r[uo]+ph|dh?a?ru+ph?|truv|dhru|druv|druva|droov|dhroov|dhruw|dhruve|druve|droove|droof|dhruf|druf|dhrov|drov|dhrob|drub|d-?hruv|d-?hrov|d-?roof|hdhrov|dro|dharo|deharop|dhruvh|dhruo|dhruvu)";
 const CALL = "(?:(?:hey|hi|ok|okay|hello|please|are|arey|suno|oye) )*(?:(?:wake up|wakeup|get up|utho|uth|oth|otho|uth jao|utho na|jago|jag jao|jag) )?";
 const WAKE = new RegExp(`^${CALL}${NAME}(?: (?:wake up|utho|uth jao|jago|jag jao|suno))?(?: |$)`);
@@ -198,7 +202,7 @@ function asWritten(text, part) {
   return want.length ? part : "";
 }
 export function rule(text) {
-  const x = sounded(text.replace(/^(?:can you |could you |will you |please )+/i, "").replace(/ please[.!]?$/i, ""));
+  const x = sounded(text.replace(/^(?:can you |could you |will you |please )+/i, "").replace(/ please[.!]?$/i, "").replace(/^(.*\bcall .+?) (?:on|in|now)[.!]?$/i, "$1"));
   for (const [re, tool, args] of RULES) {
     const m = re.exec(x.s);
     if (!m) continue;
@@ -209,6 +213,18 @@ export function rule(text) {
   return null;
 }
 const S = (t) => sounded(t).s;
+/** "Open WhatsApp and": the person only paused. The rest is still coming. */
+export const unfinished = (t) => /\S\s+(?:and|and then|then|aur|phir|और|और फिर|फिर)[\s.,…-]*$/iu.test(t);
+export const joined = (a, b) => `${a.replace(/[\s.,…-]+$/u, "")} ${b}`;
+export const trimmed = (t) => t.replace(/(?:\s+(?:and|then|aur|phir|और|फिर))+[\s.,…-]*$/iu, "");
+/** Speech models invent these lines out of silence or noise. Nobody said them. */
+export const phantom = (t) => /^\W*(?:(?:thank you|thanks)(?: so much| very much)? for (?:watching|listening|viewing)|.*amara\.org.*|subtitles? by .*|(?:please )?(?:like(?:,? share)?,? and )?subscribe.*|(?:see you|i'll see you) in the next video|देखने के लिए (?:धन्यवाद|शुक्रिया)|(?:इस )?वीडियो को (?:लाइक|सब्सक्राइब).*|सब्सक्राइब.*)\W*$/iu.test(t);
+const ORDER = [/^(?:the )?(?:first|1st|one|number one|pehl[aei]|pahl[aei])\b|(?:first|pehl[aei]|pahl[aei]) (?:one|wal[aei])|पहल[ाेी]/iu, /second|2nd|number two|dusr[aei]|doosr[aei]|दूसर[ाेी]/iu, /third|3rd|number three|tisr[aei]|teesr[aei]|तीसर[ाेी]/iu, /fourth|4th|number four|chauth[aei]|चौथ[ाेी]/iu];
+/** Which of the names he just offered was meant: "the first one", or part of the name. */
+export function picked(text, names) {
+  if (text.split(/\s+/).length > 7) return null; const i = ORDER.findIndex((r) => r.test(text.trim())); if (i >= 0 && names[i]) return names[i];
+  const l = names.map((n) => ({ n, s: Math.max(score(text, n), score(text.replace(/[-.]/g, ""), n.split(" ").slice(1).join(" "))) })).sort((a, b) => b.s - a.s); return l[0].s >= 0.6 && (!l[1] || l[0].s - l[1].s > 0.02) ? l[0].n : null;
+}
 export const isYes = (t) => /^(?:(?:yes|yeah|yep|yup|sure|ok|okay|han|ha|ji|ji han|theek hai|thik hai|do it|go ahead|send it|send|confirm|kar do|karo|bhej do|bhejo|please|dhruv)(?: |$))+$/.test(S(t));
 export const isNo = (t) => /^(?:no|nope|nahi|nahin|nah|na|mat|cancel|dont|don't|stop|ruko|rehne do|leave it|never mind|nevermind)(?: .*)?$/.test(S(t));
 export const isStop = (t) => /^(?:(?:dhruv|hey|please|ok) )*(?:stop(?: it| talking)?|quiet|be quiet|shut up|chup(?: ho jao| raho)?|ruko|ruk jao|bas|enough)(?: dhruv)?$/.test(S(t));
@@ -216,7 +232,7 @@ export const isSleep = (t) => /^(?:go to sleep|sleep|good ?night|so jao|so ja|th
 /** "open chrome and turn the volume down" is two commands, if both halves make sense. */
 export function commands(text) {
   const whole = /^(?:open|launch|start|find)\b/i.test(clean(text)) && rule(text);
-  if (whole && /^whatsapp_(?:call|send)$/.test(whole.tool)) return [whole];
+  if (whole && /^whatsapp_(?:call|send|open)$/.test(whole.tool)) return [whole];
   const parts = clean(text).split(/ (?:and then|and|then|aur phir|aur|phir|और फिर|और|फिर) /i);
   // "Read that, then put it in a file": a step that leans on the one before is a job for the brain.
   if (parts.length > 1 && parts.slice(1).some((p) => /\b(?:it|that|them|those|the (?:result|answer|summary|list)s?|usko|isko|use|unko)\b|उसको|उसे|इसे|इसको/i.test(p))) return null;

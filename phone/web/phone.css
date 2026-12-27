@@ -1,0 +1,7 @@
+/* The laptop's look, with bigger letters and room for a thumb. */
+:root { font-size: 15px; font-family: Roboto, "Noto Sans Devanagari", sans-serif; }
+button { min-height: 44px; font-size: 14px; padding: 8px 14px; } input, select { font-size: 16px; min-height: 44px; }
+header { padding: 8px 14px; gap: 12px; } .lights { font-size: 12px; } .tools button { min-height: 38px; padding: 6px 12px; }
+.app { user-select: none; } input { user-select: text; } .status, .lead, small { font-size: 13px; } .said { font-size: 16px; } .heard { font-size: 13px; }
+.panel { inset: 60px 0 0; border-radius: 14px 14px 0 0; border-width: 1px 0 0; background: #081015fa; } .panel nav { overflow-x: auto; scrollbar-width: none; } .panel nav button { padding: 6px 11px; } .panel h2 { font-size: 15px; } .panel .x { min-width: 44px; } dd button { min-height: 38px; } .tick { min-height: 44px; align-items: center; } .tick input { width: 20px; height: 20px; min-height: 0; }
+.pop::before { width: min(420px, 100vw); height: min(420px, 100vw); } .pop .stage { inset: 0 0 70px; } .pop .talk { width: calc(100% - 24px); } .pop .said { font-size: 15px; }

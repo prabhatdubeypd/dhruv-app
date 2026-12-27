@@ -122,6 +122,7 @@ export async function hearOnline(samples, language) {
     if (!r.ok) { earsRest = Date.now() + (r.status === 429 ? Math.min(600, +r.headers.get("retry-after") || 30) : 120) * 1000; return null; }
     addSpend((Math.max(10, samples.length / 16000) / 3600) * 0.111, 0);
     const j = await r.json(), t = String(j.text || "").trim();
+    if (j.segments?.length && j.segments.every((x) => x.no_speech_prob > 0.6 && x.avg_logprob < -0.5)) return ""; // Noise, not words.
     // Only English, Hindi and the mix of both are expected. Anything else was a wrong guess, so it listens again as Hindi.
     if (!language && t && (/[^\u0000-\u024F\u0900-\u097F\u2000-\u206F]/.test(t) || (j.language && !/^(?:english|hindi|en|hi)$/i.test(j.language)))) return (await hearOnline(samples, "hi")) ?? null;
     return t;

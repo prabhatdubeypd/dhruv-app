@@ -2,7 +2,7 @@
 
 # Dhruv
 
-**[Download Dhruv for Windows 11](https://github.com/prabhatdubeypd/dhruv-app/releases/latest/download/Dhruv-Setup.exe)**
+**[Download Dhruv for Windows 11](https://github.com/prabhatdubeypd/dhruv-app/releases/latest/download/Dhruv-Setup.exe)** or **[for Android](https://github.com/prabhatdubeypd/dhruv-app/releases/download/phone-1.0.0/Dhruv.apk)**
 
 A voice assistant for Windows 11 that lives on your own laptop. Say "Dhruv" or "उठो ध्रुव", then ask in English, Hindi or Hinglish. He appears in the middle of the screen, gold while he listens and blue while he thinks, and folds away when he is done.
 
@@ -48,6 +48,10 @@ Say "stop" to quiet him. Right-click him near the clock to mute the microphone, 
 - **He can't find someone in WhatsApp.** Install WhatsApp from the Microsoft Store, sign in, and say the name the way it is saved.
 - **He says a job needs the smart brain.** Add a key as above. If the free limit is used up, wait a little.
 
+### On an Android phone
+
+Open `Dhruv.apk` on Android 11 or newer and allow the install. His setup asks for the microphone and for Accessibility, which is how he presses buttons for you. If Accessibility is greyed out, open Settings, Apps, Dhruv, the three dots, and Allow restricted settings. Then say "Dhruv", wait for "Yes?", and ask. This is the first phone version. He can't unlock the phone, listening all day uses some battery, and after a restart he needs one tap on his notification.
+
 ## What he can do
 
 - **Laptop:** apps, windows, volume, brightness, screenshots, Wi-Fi, Bluetooth, lock, shut down
@@ -78,7 +82,7 @@ npm test
 npm run installer  # makes release/Dhruv-Setup.exe
 ```
 
-`app` is the background app and pop-up, `server` is Dhruv, `server/skills` is what he can do, `server/jobs.js` runs long jobs, `web` is what you see, `site` is his website, `brand` is his logo.
+`app` is the background app and pop-up, `server` is Dhruv, `server/skills` is what he can do, `server/jobs.js` runs long jobs, `web` is what you see, `phone` is the Android app, `site` is his website, `brand` is his logo.
 
 Built on Whisper (MIT), Silero VAD (MIT), Omnilingual ASR (Apache 2.0), Supertonic 3 voice (OpenRAIL-M), Qwen 3.5 (Apache 2.0), sherpa-onnx (Apache 2.0), three.js, React and Electron. The rules and notices are in [licences](licences/NOTICES.txt).
 

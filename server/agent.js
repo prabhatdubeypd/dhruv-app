@@ -1,5 +1,5 @@
 import { SKILLS } from "./skills/index.js";
-import { commands, rule, isYes, isNo } from "./intents.js";
+import { commands, rule, isYes, isNo, picked } from "./intents.js";
 import { addTalk, recentTalk, recall, log, settings } from "./store.js";
 import { think, honest, translate } from "./brain.js";
 import { runJob, LOOK } from "./jobs.js";
@@ -9,7 +9,7 @@ import { langOf, inHindi } from "./hindi.js";
 export function makeAgent(send) {
   /** Hands over each sentence as soon as the laptop AI finishes it, so he starts talking early. */
   const aloud = (mine) => { let buf = "", any = false; return { onText: (t) => { if (mine !== turn) return; buf += t; let m; while ((m = buf.match(/^([\s\S]{12,}?[.!?।])\s+/))) { buf = buf.slice(m[0].length); const t = honest(m[1]); if (t) { any = true; send({ type: "part", text: t }); } } }, end: () => { const t = honest(buf); if (any && t) send({ type: "part", text: t }); return any; } }; };
-  let lang = "en", pending = null, stop = new AbortController(), turn = 0;
+  let lang = "en", pending = null, choice = null, stop = new AbortController(), turn = 0;
   const say = (text, more = {}) => { addTalk("dhruv", text); send({ type: "say", text, ...more }); return text; };
   /** One of his own lines, said in the language he was spoken to. Private words are never sent out for translation. */
   async function tell(text, more = {}, priv = false) {
@@ -25,10 +25,11 @@ export function makeAgent(send) {
     let a = Object.fromEntries(Object.entries(args || {}).filter(([k]) => k in s.params).map(([k, v]) => [k, typeof v === "boolean" ? v : String(v ?? "").slice(0, 4000)]));
     const missing = Object.keys(s.params).find((k) => k === "name" && !a[k]);
     if (missing) return { say: "Which one?" };
-    if (s.prepare) a = await s.prepare(a);
+    const which = (e) => { if (e.many) choice = { tool, args: a, names: e.many, until: Date.now() + 60000 }; throw e; };
+    if (s.prepare) a = await s.prepare(a).catch(which);
     // Risky things wait for a yes. So does anything an AI asks for after reading outside text.
     if (s.ask || (byAI && tainted)) return { ask: s.confirm ? s.confirm(a) : `${s.desc}: ${Object.values(a).join(", ")}?`, skill: s, args: a };
-    return perform(s, a);
+    return perform(s, a).catch(which);
   }
   async function perform(s, a) {
     if (s.light) send({ type: "light", what: s.light, on: true });
@@ -85,6 +86,8 @@ export function makeAgent(send) {
           if (!p.done && isNo(text)) { log(p.skill.name, "", "you said no"); return tell("Okay, I won't."); }
         }
         lang = langOf(text, lang);
+        const c = choice; choice = null; const who = c && c.until > Date.now() && !isNo(text) ? picked(text, c.names) : null;
+        if (who) { addTalk("you", text); send({ type: "state", state: "thinking" }); return await steps([{ tool: c.tool, args: { ...c.args, to: who } }], text); }
         const recent = recentTalk(8), memory = recall(text);
         addTalk("you", text);
         send({ type: "state", state: "thinking" });

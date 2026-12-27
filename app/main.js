@@ -68,6 +68,7 @@ function menu() {
     { label: "Microphone", type: "checkbox", checked: mic, click: () => win.webContents.send("mic", !mic) },
     { label: "Start with Windows", type: "checkbox", checked: wanted(), click: (i) => { atLogin(i.checked); menu(); } },
     { type: "separator" },
+    { label: "Restart Dhruv", click: () => { app.relaunch(); app.quit(); } },
     { label: "Quit Dhruv", click: () => app.quit() },
   ]));
 }

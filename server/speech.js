@@ -8,6 +8,7 @@ import { forHindiVoice } from "./hindi.js";
 
 const require = createRequire(import.meta.url);
 const M = MODELS;
+const LIVE = 35200; // His name is only looked for in the first two seconds of talk.
 const has = (...p) => existsSync(join(M, ...p));
 const threads = Math.max(2, Math.min(4, Math.floor(cpus().length / 2)));
 export const earsReady = () => has("silero_vad.onnx") && (has("sherpa-onnx-whisper-base") || has("sherpa-onnx-whisper-small"));
@@ -60,9 +61,17 @@ export function named(samples) {
 }
 
 /** Cuts the microphone's sound into spoken pieces. */
-export function makeCutter() {
+export function makeCutter(onName) {
   const { Vad } = require("sherpa-onnx-node");
   const v = new Vad({ sileroVad: { model: join(M, "silero_vad.onnx"), threshold: 0.5, minSpeechDuration: 0.25, minSilenceDuration: 0.45, maxSpeechDuration: 14, windowSize: 512 }, sampleRate: 16000, debug: 0, numThreads: 1 }, 30);
+  let live = null; // While someone is talking, his name is looked for at once, so he can answer before they finish.
+  const spot = (chunk) => {
+    if (!has(SPOT)) return;
+    if (!v.isDetected()) { live = null; return; }
+    if (!live) { live = { s: spotter().createStream(), n: 0, hit: false }; chunk = past.slice(-Math.max(8000, chunk.length)); live.s.acceptWaveform({ samples: new Float32Array(1600), sampleRate: 16000 }); }
+    if (live.hit || live.n > LIVE) return; live.n += chunk.length; live.s.acceptWaveform({ samples: chunk, sampleRate: 16000 });
+    const k = spotter(); while (k.isReady(live.s)) { k.decode(live.s); if (k.getResult(live.s).keyword) { live.hit = true; onName?.(); break; } }
+  };
   let left = new Float32Array(0), past = new Float32Array(0), end = 0;
   /* The finder starts a little late, so the first word can lose its beginning. The sound just before it is added back. */
   const whole = (start, samples) => { const from = end - past.length, a = Math.max(from, start - 5600); if (start <= a || start > end) return Float32Array.from(samples); const lead = past.slice(a - from, start - from), f = new Float32Array(lead.length + samples.length); f.set(lead); f.set(samples, lead.length); return f; };
@@ -71,7 +80,7 @@ export function makeCutter() {
       const a = new Float32Array(left.length + f.length); a.set(left); a.set(f, left.length);
       let i = 0; for (; i + 512 <= a.length; i += 512) v.acceptWaveform(a.slice(i, i + 512));
       left = a.slice(i); end += i;
-      const p = new Float32Array(Math.min(past.length + i, 16000 * 18)); const keep = p.length - i; if (keep > 0) p.set(past.slice(past.length - keep)); p.set(a.slice(0, i), Math.max(0, keep)); past = p;
+      const p = new Float32Array(Math.min(past.length + i, 16000 * 18)); const keep = p.length - i; if (keep > 0) p.set(past.slice(past.length - keep)); p.set(a.slice(0, i), Math.max(0, keep)); past = p; if (onName) spot(a.slice(0, i));
       const out = [];
       while (!v.isEmpty()) { const x = v.front(false); out.push(whole(x.start, x.samples)); v.pop(); }
       return out;

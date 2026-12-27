@@ -28,11 +28,14 @@ export function lookFor(said) {
 }
 /** Picks the chat that was meant. Returns { hit } or { many } when two people fit equally. */
 export function choose(want, titles) {
-  const l = [...new Set(titles)].map((t) => { const s = Math.max(score(want.name, t), ...want.kin.map((k) => score(k, t) - 0.04)); return { t, s: s + (want.heart && /\p{Extended_Pictographic}/u.test(t) ? 0.15 : 0) }; }).filter((x) => x.s >= 0.75).sort((a, b) => b.s - a.s);
+  const l = [...new Set(titles)].map((t) => { const all = norm(latin(want.name)).split(" "), own = norm(t).split(" "), s = Math.max(score(want.name, t), ...want.kin.map((k) => score(k, t) - 0.04)) + (all[0] && all.every((w) => own.includes(w)) ? 0.05 : 0); // "Priya" means Priya Own before Priyanka.
+    return { t, s: s + (want.heart && /\p{Extended_Pictographic}/u.test(t) ? 0.15 : 0) }; }).filter((x) => x.s >= 0.75).sort((a, b) => b.s - a.s);
   if (!l.length) return {};
   const same = l.filter((x) => l[0].s - x.s < 0.03);
   return same.length > 1 ? { many: same.map((x) => x.t).slice(0, 4) } : { hit: l[0].t };
 }
+/** Several people fit. The names go along, so "the first one" or the full name is enough to go on. */
+export const unclear = (many) => Object.assign(new Error(`I found ${many.join(" and ")}. Say the full name of the one you want`), { many });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** WhatsApp's window, opened and in front. */
 async function app() {
@@ -55,7 +58,7 @@ for($k=0;$k -lt 12;$k++){ Start-Sleep -Milliseconds 220; $n=(By $CT::DataItem | 
 $w=[Windows.Automation.TreeWalker]::ControlViewWalker
 By $CT::DataItem | Where-Object { $_.Current.Name -and $_.Current.Name.Length -lt 90 } | ForEach-Object { $_.Current.Name } | Select-Object -Unique -First 60`, { id, q }, 25000);
     const { hit, many } = choose({ ...want, name: q === want.name ? q : want.name, kin: want.kin }, cells.map(titleOf).filter(Boolean));
-    if (many) throw new Error(`I found ${many.join(" and ")}. Say the full name of the one you want`);
+    if (many) throw unclear(many);
     if (!hit) continue;
     const [t] = await win(UIA + `if(-not (InFront)){ 'behind'; return }
 $c=By $CT::DataItem | Where-Object { $_.Current.Name -replace '[\\u200e\\u200f\\u202a-\\u202e]','' | ForEach-Object { $_.StartsWith($a.t) } } | Sort-Object { $_.Current.Name.Length } | Where-Object { -not [double]::IsInfinity($_.Current.BoundingRectangle.X) } | Select-Object -First 1

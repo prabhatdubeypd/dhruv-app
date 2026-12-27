@@ -40,3 +40,12 @@ test("everyday words close to his name don't wake him", () => { for (const t of 
 test("everyday talk works without a key, in both languages", () => { for (const [t, tool, args] of [["मेरा नाम क्या है", "small_talk", { about: "me" }], ["mera naam kya hai", "small_talk", { about: "me" }], ["mera naam Asha hai", "my_name", { name: "Asha" }], ["my name is Asha", "my_name", { name: "Asha" }], ["अभी समय क्या हुआ है", "time"], ["20 मिनट में पानी पीने की याद दिलाना", "remind", { when: "20 minutes men", text: "पानी पीने" }], ["शाम 5 बजे दवाई लेने की याद दिलाना", "remind", { when: "sham 5 baje", text: "दवाई लेने" }], ["5 मिनट का टाइमर लगाओ", "timer", { length: "5 minutes" }], ["केसरिया गाना चलाओ", "play", { query: "केसरिया", where: "youtube" }], ["गाना रोको", "media", { action: "pause" }], ["अगला गाना", "media", { action: "next" }], ["पिछला गाना", "media", { action: "previous" }], ["वाईफाई बंद करो", "radio", { which: "wifi", on: false }], ["वाई-फाई चालू करो", "radio", { which: "wifi", on: true }], ["what is 25 times 4", "sum", { a: "25", op: "times", b: "4" }]]) { const c = commands(t); assert.equal(c?.[0].tool, tool, t); if (args) assert.deepEqual(c[0].args, args, t); }
   const now = new Date(2026, 0, 5, 10, 0); assert.equal(+when("20 minutes men", now), +now + 12e5); assert.equal(when("sham 5 baje", now).getHours(), 17); });
 test("small talk nearby doesn't wake him", () => { for (const t of ["draw hello", "the help", "drew thank you"]) assert.ok(!wake(t)?.rest, t); });
+
+test("a pause after 'and' is one request", async () => {
+  const { unfinished, joined, trimmed, commands } = await import("../server/intents.js");
+  for (const t of ["Open WhatsApp and", "Open WhatsApp and.", "व्हाट्सएप खोलो और", "whatsapp kholo aur phir"]) assert.ok(unfinished(t), t);
+  for (const t of ["Open WhatsApp", "Rock and roll", "And", "Play sand"]) assert.ok(!unfinished(t), t);
+  for (const t of ["call Priya", "Khol Priya"]) assert.deepEqual(commands(joined("Open WhatsApp and.", t)).map((c) => [c.tool, c.args.to]), [["whatsapp_call", "Priya"]]);
+  assert.equal(trimmed("Open WhatsApp and."), "Open WhatsApp");
+  for (const t of ["Open WhatsApp and call Priya on.", "call Priya now", "Call Priya on WhatsApp"]) assert.equal(commands(t)[0].args.to, "Priya", t);
+});
