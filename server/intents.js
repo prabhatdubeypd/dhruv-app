@@ -1,0 +1,200 @@
+import { latin } from "./match.js";
+
+/* Everyday commands, understood without any AI. English, Hindi and Hinglish.
+   Hindi is matched by its sound in English letters, then the person's own words are put back. */
+const W = "(?:app|application|ap)";
+const OPEN = "(?:kholo|khol|kholiye|kholna|kholdo|chalu|chalao|start|open)", DO = "(?: (?:do|karo|kar|kardo|dijiye|na|please|zara))*";
+const VOL = "(?:volume|valyum|volyum|vol|sound|awaz|awaaz|avaj|avaz|avas|avaja)", BRI = "(?:brightness|braitnes|braitanes|roshni|screen light)";
+const UP = "(?:up|louder|increase|raise|badhao|badha|badhav|tez|tej|jyada|zyada|upar)", DOWN = "(?:down|quieter|lower|decrease|reduce|kam|ghatao|dhima|dhire|niche)";
+const R = (s, tool, args = () => ({})) => [new RegExp(`^(?:${s.replace(/aa/g, "a")})$`, "id"), tool, args];
+const RULES = [
+  R("(?:please )?(?:show|turn on|enable|start|give)(?: me)?(?: the| your)? ?(?:subtitles?|captions?|sabt[a-z]*tl?|sabat[a-z]*l)(?: on)?|(?:subtitles?|captions?|sabt[a-z]*tl?|sabat[a-z]*l) (?:on|dikhao|chalu|show|lagao)" + DO, "subtitles", () => ({ on: true })),
+  R("(?:hide|turn off|disable|stop|remove)(?: the| your)? ?(?:subtitles?|captions?|sabt[a-z]*tl?|sabat[a-z]*l)(?: off)?|(?:subtitles?|captions?|sabt[a-z]*tl?|sabat[a-z]*l) (?:off|band|hatao|chhupao|mat dikhao)" + DO, "subtitles", () => ({ on: false })),
+  R(`(?:${VOL})(?: ko| to| level| at| ki| par)* (\\d+)(?: percent| par| pe)?${DO}`, "set_volume", (g) => ({ level: g(1) })),
+  R(`(?:set|make|turn|put)(?: the| my)? ${VOL}(?: to| at)? (\\d+)(?: percent)?`, "set_volume", (g) => ({ level: g(1) })),
+  R(`(?:turn |make |set )?(?:it |the |my )?(?:${VOL} )?${UP}(?: (?:the )?${VOL})?${DO}`, "set_volume", () => ({ level: "+10" })),
+  R(`(?:turn |make |set )?(?:it |the |my )?(?:${VOL} )?${DOWN}(?: (?:the )?${VOL})?${DO}`, "set_volume", () => ({ level: "-10" })),
+  R(`(?:what(?:s| is) the )?${VOL}(?: level| kitna hai| kitni hai)?`, "get_volume"),
+  R(`(?:set|make|turn|put)?(?: ?the| ?my)? ?${BRI}(?: ko| to| at)* (\\d+)(?: percent| par| pe)?${DO}`, "set_brightness", (g) => ({ level: g(1) })),
+  R(`(?:turn |make )?(?:the |my )?(?:${BRI} ${UP}|${UP}(?: the)? ${BRI}|screen brighter)${DO}`, "set_brightness", () => ({ level: "+15" })),
+  R(`(?:turn |make )?(?:the |my )?(?:${BRI} ${DOWN}|${DOWN}(?: the)? ${BRI}|screen darker)${DO}`, "set_brightness", () => ({ level: "-15" })),
+  R("(?:mute|mute (?:the )?(?:sound|volume|laptop)|awaz band|avaj band)" + DO, "mute", () => ({ on: true })),
+  R("(?:unmute|sound on|awaz chalu|avaj chalu)" + DO, "mute", () => ({ on: false })),
+  R("(?:whats |what is |how much |check )?(?:the |my )?(?:laptop )?(?:battery|baitri|betri)(?: is left| level| left| kitni hai| kitna hai)?", "battery"),
+  R("(?:take (?:a )?)?(?:screenshot|screen shot|skrinshot)(?: lo| le lo)?" + DO, "screenshot"),
+  R("(?:lock (?:the |my )?(?:laptop|computer|pc|screen)|(?:laptop|computer) lock)" + DO, "lock_laptop"),
+  R("(?:cancel|stop)(?: the)? (?:shut ?down|restart)|(?:shut ?down|restart) (?:cancel|roko)" + DO, "cancel_power"),
+  R("(?:shut ?down|turn off|switch off)(?: the| my)?(?: laptop| computer| pc)?|(?:laptop|computer|kampyutar) band" + DO, "power", () => ({ action: "shutdown" })),
+  R("(?:restart|reboot)(?: the| my)?(?: laptop| computer| pc)?" + DO, "power", () => ({ action: "restart" })),
+  R("(?:put (?:the |my )?(?:laptop|computer) to sleep|sleep (?:the )?(?:laptop|computer))", "power", () => ({ action: "sleep" })),
+  R("(?:turn|switch) (on|off)(?: the| my)? (wi ?fi|bluetooth)", "radio", (g) => ({ which: g(2), on: /on/i.test(g(1)) })),
+  R("(?:turn |switch )?(wi ?fi|vai ?fai|bluetooth|blututh) (on|off|band|chalu)" + DO, "radio", (g, l) => ({ which: /b/i.test(l(1)) ? "bluetooth" : "wifi", on: /on|chalu/i.test(l(2)) })),
+  R("(?:show (?:me )?(?:the )?desktop|minimi[sz]e (?:all|everything))", "show_desktop"),
+  R("(?:whats|what is|what|which)(?: apps| windows)?(?: are| is)? open|list (?:the )?windows", "list_windows"),
+
+  R("(?:unlock|open) (?:my )?phone|(?:mera |mere )?(?:phone|phon|fon) (?:ko )?(?:unlock|ana?lok|kholo|khol)" + DO, "phone_unlock"),
+  R("lock (?:my )?phone|(?:mera )?(?:phone|phon|fon) lock" + DO, "phone_lock"),
+  R("(?:find|where is|wheres|ring) my phone|mera (?:phone|phon|fon) kahan hai", "phone_find"),
+  R("(?:whats |what is |check |how much )?(?:my |the )?phone(?:s)? battery(?: level| is left| left)?", "phone_battery"),
+  R(`open (.+) (?:on|in) (?:my )?phone`, "phone_open_app", (g) => ({ name: g(1) })),
+
+  R("(?:send|write) (?:a )?whats ?app(?: message)? to (.+?) (?:saying|that says|that|message) (.+)", "whatsapp_send", (g) => ({ to: g(1), text: g(2) })),
+  R("(?:whats ?app|message|text|msg) (.+?) (?:saying|that|ki) (.+)", "whatsapp_send", (g) => ({ to: g(1), text: g(2) })),
+  R("(?:send|tell) (.+?) (?:a )?(?:whats ?app )?(?:message|on whats ?app)(?: saying| that)? (.+)", "whatsapp_send", (g) => ({ to: g(1), text: g(2) })),
+  R("(.+?) ko (?:whats ?app|vhatsaep|vhatsap|vatsaep|message|mesej|maisej)(?: par| pe| message)*(?: karo| bhejo| bhej do| kar do| likho)(?: ki| ke)? (.+)", "whatsapp_send", (g) => ({ to: g(1), text: g(2) })),
+  R("(?:open|launch|start) whats ?app and (?:then )?(video )?call (?:to )?(.+)", "whatsapp_call", (g) => ({ to: g(2), video: !!g(1) })),
+  R("(?:open|launch|start) whats ?app and (?:then )?(?:send|message|text|tell) (?:a )?(?:message )?(?:to )?(.+?) (?:saying|that) (.+)", "whatsapp_send", (g) => ({ to: g(1), text: g(2) })),
+  R("(?:make a )?(?:video call|vidiyo kol) (?:to )?(.+?)(?: on whats ?app)?|(.+?) ko (?:video call|vidiyo kol)" + DO, "whatsapp_call", (g) => ({ to: g(1) || g(2), video: true })),
+  R("open (?:and |& )?(?:then )?call (.+)|(?:open|find) (.+?) and (?:then )?call(?: (?:her|him|them|it))?", "whatsapp_call", (g) => ({ to: g(1) || g(2) })),
+  R("(?:whats ?app )?(?:call|phone|ring) (?:to )?(.+?)(?: on whats ?app)?", "whatsapp_call", (g) => ({ to: g(1) })),
+  R("(.+?) ko (?:whats ?app (?:par |pe )?)?(?:call|kol|phone|phon)(?: karo| lagao| laga do| kar do| milao)", "whatsapp_call", (g) => ({ to: g(1) })),
+  R("(.+?) (?:ki|ka|ke) (?:whats ?app )?(?:chat|chait|chaet|chet) (?:kholo|khol do|dikhao|open karo)", "whatsapp_open", (g) => ({ to: g(1) })),
+  R("open (?:my )?(?:whats ?app )?chat (?:with|of) (.+)|open (.+?)s? (?:whats ?app|chat)(?: on whats ?app)?", "whatsapp_open", (g) => ({ to: g(1) || g(2) })),
+  R("(?:check|read|show)(?: me)?(?: my)?(?: new| unread)? (?:e ?mails?|mails?|inbox)|(?:mera |mere )?(?:mail|mel|email|imel) (?:check|dekho|dikhao)" + DO + "|any new (?:e ?)?mails?", "email_check"),
+  R("(?:read|summari[sz]e)(?: me)?(?: the)?(?: last)? (?:e ?)?mail from (.+)", "email_read", (g) => ({ from: g(1) })),
+  R("(?:send (?:an? )?)?(?:e ?)?mail (?:to )?(.+?)(?: (?:about|with subject) (.+?))? (?:saying|that says) (.+)", "email_send", (g) => ({ to: g(1), subject: g(2) || "Hello", text: g(3) })),
+  R("(?:save|add) (?:contact )?([a-z ]+?)(?:s)? (?:number|phone)(?: is| as)? ([\\d ]{8,})|save contact ([a-z ]+?) ([\\d ]{8,})", "save_contact", (g) => ({ name: g(1) || g(3), phone: g(2) || g(4) })),
+
+  R("(?:set (?:a )?)?timer (?:for |of )?(.+)|(?:set|start) (?:a |an )?(.+?) timer|(.+?) ka timer(?: lagao| lagado| set karo)?", "timer", (g) => ({ length: g(1) || g(2) || g(3) })),
+  R("(?:remind me|set (?:a )?reminder)(?: to| that| about| for)? (.+?) every ?day (?:at )?(.+)", "remind", (g) => ({ text: g(1), when: `at ${g(2)}`, daily: true })),
+  R("remind me every ?day (at .+?) to (.+)", "remind", (g) => ({ when: g(1), text: g(2), daily: true })),
+  R("(?:remind me|set (?:a )?reminder)(?: to| that| about)? (.+?) ((?:in|at|by|tomorrow|after|today|tonight)\\b.*\\d.*|in (?:an?|half|one|two|five|ten).*)", "remind", (g) => ({ text: g(1), when: g(2) })),
+  R("(?:remind me|set (?:a )?reminder) ((?:in|at|by|tomorrow|after|today).+?) (?:to|that|for|about) (.+)", "remind", (g) => ({ when: g(1), text: g(2) })),
+  R("(?:mujhe )?(.*(?:minute|minat|minut|min|ghante|baje|second|sekand)(?: baad| bad| me| mein| par)?) (?:mujhe )?(?:yaad dilana|yad dilana|yaad dilao|yad dilao|remind karna)(?: ki| ke liye)? ?(.*)", "remind", (g, l) => ({ when: l(1), text: g(2) || "your reminder" })),
+  R("(?:wake me(?: up)?|set (?:an )?alarm)(?: for)? ((?:at |tomorrow |in )?.+)", "remind", (g) => ({ text: "Wake up", when: /^\d/.test(g(1)) ? `at ${g(1)}` : g(1) })),
+  R("(?:show|read|list|what are)(?: me)?(?: my)? reminders|(?:mere )?reminders?(?: batao| dikhao)?", "reminders"),
+  R("(?:cancel|delete|remove|stop)(?: the| my)? (?:(all) (?:reminders?|timers?|alarms?)|(?:reminder|timer|alarm)(?: (?:for|to|about) (.+))?|(.+?) (?:reminder|timer|alarm))", "cancel_reminder", (g) => ({ text: g(1) || g(2) || g(3) || "timer" })),
+  R("(?:take (?:a )?note|note(?: down)?|write down|make a note)(?: that)? (.+)|(.+) (?:note kar(?:o| lo)|likh lo)", "note", (g) => ({ text: g(1) || g(2) })),
+  R("(?:read|show)(?: me)?(?: my)? notes|(?:mere )?notes(?: dikhao| batao)?", "notes"),
+  R("(?:whats on|what is on|read|show)(?: me)?(?: my)? (?:to ?do|to do|task)(?: list|s)?|(?:my )?(?:to ?do|to do)(?: list)?", "todos"),
+  R("add (.+?) (?:to|in|on) (?:my |the )?(?:to ?do|to do|task)(?: list)?", "todo", (g) => ({ text: g(1) })),
+  R("(?:mark|tick)(?: off)? (.+?)(?: as)?(?: done| off)?|i (?:finished|did) (.+)", "todo_done", (g) => ({ text: g(1) || g(2) })),
+  R("(?:add|put|schedule) (.+?) (?:to|in|on)(?: my| the)? calendar (.+)|schedule (.+?) ((?:at|on|tomorrow|today) .+)", "calendar_add", (g) => ({ text: g(1) || g(3), when: g(2) || g(4) })),
+  R("(?:whats on|what is on|show|read|open)(?: me)?(?: my)? (?:calendar|schedule)(?: today)?|(?:my )?calendar", "calendar"),
+  R("(?:give me )?(?:my |the )?(?:morning|daily)(?: summary| brief| update)|good morning|suprabhat|brief me", "morning"),
+  R("(?:what(?:s| is)? )?(?:the )?time(?: is it| now)?|(?:k[ie]?ta?ne ba?je(?: hain| hai| hin| hn)?|(?:abhi )?(?:time|samay|taim)(?: kya hai| kya ho raha hai| batao)?)|what(?:s| is) (?:the |todays )?date(?: today)?|aaj(?: ki)? (?:date|tarikh)(?: kya hai)?", "time"),
+  R("(?:what(?:s| is) |hows |how is )?(?:the |todays )?weather(?: like)?(?: today| now)?(?: (?:in|at|for) (.+))?|(?:a(?:a|n)?j (?:ka )?)?(?:mausam|mosam)(?: kaisa hai| batao| kya hai)?", "weather", (g) => ({ city: g(1) || "" })),
+  R("(?:what(?:s| is) |tell me |read |give me )?(?:the |todays |top |latest )*(?:news|headlines|khabar|khabren|samachar)(?: today)?(?: (?:about|on) (.+))?(?: batao| sunao)?", "news", (g) => ({ topic: g(1) || "" })),
+
+  R("(?:remember|yaad rakho|yad rakho|yaad rakhna|yad rakhna)(?: that| ki)? (.+)", "remember", (g) => ({ fact: g(1) })),
+  R("(my city is .+)", "remember", (g) => ({ fact: g(1) })),
+  R("(?:no )?(?:my name is|call me) ([\\w]+(?: [\\w]+)?)(?: (?:and )?not .+)?|mera nam ([\\w]+(?: [\\w]+)?) hai", "my_name", (g) => ({ name: g(1) || g(2) })),
+  R("forget (?:about |that |everything about )?(.+)|(.+) (?:bhool jao|bhul jao)", "forget", (g) => ({ about: g(1) || g(2) })),
+  R("what do you (?:know|remember)(?: about me)?|(?:mere baare me|mere bare men) kya (?:pata|jante) (?:hai|ho)", "what_you_know"),
+  R("what did (?:we|i) (?:talk|speak|discuss|say)(?: about)?(?: (.+))?|(?:kal )?(?:hamne|humne) kya baat ki(?: thi)?", "past_talk", (g) => ({ about: (g(1) || "yesterday").replace(/^about /i, "") })),
+
+  R("(?:play|chalao|bajao) (.+?)(?: on (youtube|spotify))?|(.+?) (?:gaana |gana )?(?:bajao|baja do|play karo)", "play", (g) => ({ query: g(1) || g(3), where: (g(2) || "youtube").toLowerCase() })),
+  R("(pause|resume|next|previous|skip)(?: (?:the |this )?(?:song|music|video|track))?|(?:agla|next) (?:gaana|gana)|(?:gaana|gana|music) (?:roko|band)" + DO, "media", (g, l) => ({ action: { resume: "play", skip: "next" }[l(1)] || l(1) || "next" })),
+  R("(?:search|google|look up)(?: for| google for)? (.+?)(?: on google)?|(.+?) (?:search|sarch|khojo|dhundo)" + DO, "web_search", (g) => ({ query: g(1) || g(2) })),
+  R("(?:read|explain|summari[sz]e)(?: this)? (?:page|site|website) (\\S+)", "read_page", (g) => ({ url: g(1) })),
+
+  R("(?:ask|tell) (claude|chat ?gpt|gemini|perplexity|grok|copilot)(?: to| about| that)? (.+)", "ask_ai", (g) => ({ ai: g(1).replace(/ /g, ""), request: g(2) })),
+  R("(klaud|claude|chat ?gpt|gemini|jemini) (?:se|ko) (?:pucho|puchho|bolo|kaho)(?: ki)? (.+)", "ask_ai", (g, l) => ({ ai: l(1), request: g(2) })),
+  R("open (claude|chat ?gpt|gemini|perplexity|grok|copilot)", "ask_ai", (g) => ({ ai: g(1).replace(/ /g, "") })),
+  R("(?:list|show|what are)(?: me)?(?: my)? projects", "projects"),
+  R("(?:run|start) (?:my |the )?(?:project (.+)|(.+?) project)", "run_project", (g) => ({ name: g(1) || g(2) })),
+  R("open (?:my |the )?(?:project (.+)|(.+?) project)", "open_project", (g) => ({ name: g(1) || g(2) })),
+  R("(?:git )?status (?:of|for) (.+?)(?: project)?|what changed in (.+?)(?: project)?", "git_status", (g) => ({ name: g(1) || g(2) })),
+  R("push (?:my |the )?(.+?)(?: project)?(?: to github)?", "git_push", (g) => ({ name: g(1) })),
+
+  R("(?:read|what is on|whats on|look at|explain)(?: my| the| this)? screen|(?:screen|skrin) (?:padho|dekho)", "read_screen"),
+  R("(?:click|press|tap)(?: on)?(?: the)? (enter|tab|escape|save|copy|paste|undo|refresh|backspace|page down|page up)(?: key)?", "press_key", (g) => ({ key: g(1) })),
+  R("(?:click|tap)(?: on)?(?: the)? (.+?)(?: button| link)?|(.+?) (?:par|pe) klik" + DO, "click", (g) => ({ name: g(1) || g(2) })),
+  R("type (.+)|(.+) type karo", "type_text", (g) => ({ text: g(1) || g(2) })),
+
+  R("(?:find|search for|where is)(?: my| the| a)? (?:file (?:called |named )?(.+)|(.+?) file)", "find_file", (g) => ({ name: g(1) || g(2) })),
+  R("open(?: my| the)? (?:folder (.+)|(.+?) folder|(downloads|documents|desktop|pictures))", "open_folder", (g) => ({ name: g(1) || g(2) || g(3) })),
+  R("open(?: my| the)? (?:file (.+)|(.+?) file|(.+\\.\\w{2,4}))", "open_file", (g) => ({ name: g(1) || g(2) || g(3) })),
+  R("(?:read|summari[sz]e|explain)(?: my| the)? (?:file (.+)|(.+?) file|(.+\\.\\w{2,4}))", "read_file", (g) => ({ name: g(1) || g(2) || g(3) })),
+  R("(?:delete|remove)(?: my| the)? (?:file (.+)|(.+?) file|(.+\\.\\w{2,4}))", "delete_file", (g) => ({ name: g(1) || g(2) || g(3) })),
+  R("rename(?: my| the)?(?: file)? (.+?) (?:to|as) (.+)", "rename_file", (g) => ({ name: g(1), to: g(2) })),
+  R("move(?: my| the)?(?: file)? (.+?)(?: file)? to(?: my| the)? (.+?)(?: folder)?", "move_file", (g) => ({ name: g(1), to: g(2) })),
+  R("(?:make|create)(?: a| new)* file (?:called |named )?(.+?)(?: (?:saying|with) (.+))?", "make_file", (g) => ({ name: g(1), text: g(2) || "" })),
+
+  R("install (.+)", "install_app", (g) => ({ name: g(1) })),
+  R("(?:uninstall|remove) (?:the )?(?:app )?(.+)", "remove_app"),
+  R("open (?:the )?(display|sound|wifi|bluetooth|apps|update|battery)? ?settings", "settings_page", (g) => ({ page: (g(1) || "").toLowerCase() })),
+  R(`(?:close|quit|exit)(?: the| my)? (.+?)(?: ${W})?|(.+?)(?: ${W})? (?:ko )?(?:band|close)(?: karo| kar do| kardo)`, "close_app", (g) => ({ name: g(1) || g(2) })),
+  R("(?:switch|go) to (?:the )?(.+)", "switch_app", (g) => ({ name: g(1) })),
+  R(`(?:open|launch|start)(?: up| the| my)? (.+?)(?: ${W})?(?: please)?|(.+?)(?: ${W})? (?:ko )?${OPEN}${DO}`, "OPEN", (g) => ({ name: g(1) || g(2) })),
+];
+
+const NAME = "(?:dhruv[a-z]?|dh?r[uo]+ph|dh?a?ru+ph?|truv|dhru|druv|druva|droov|dhroov|dhruw|dhruve|druve|droove|droof|dhruf|druf|dhrov|drov|dhrob|drub|d-?hruv|d-?hrov|d-?roof|hdhrov|dro|dharo|deharop|dhruvh|dhruo|dhruvu)";
+const CALL = "(?:(?:hey|hi|ok|okay|hello|please|are|arey|suno|oye) )*(?:(?:wake up|wakeup|get up|utho|uth|oth|otho|uth jao|utho na|jago|jag jao|jag) )?";
+const WAKE = new RegExp(`^${CALL}${NAME}(?: (?:wake up|utho|uth jao|jago|jag jao|suno))?(?: |$)`);
+// Names that only sound close. They count when the rest is clearly for him.
+const CLOSE = "drew|groove|truth|drove|drift|true|truv|trov|through|throw|draw|tuv|dho|dhayo|dru|the h-?truv|the truv|d8-? ?trub|d ?h ?r ?[ou] ?v|d ?a ?tro[bv]|d-a-trov|d8 trub";
+const clean = (t) => t.normalize("NFC").replace(/[“”"!?,;:।؟،۔\u200b-\u200f]|\.(?=\s|$)|(?<=\p{L})['’](?=s\b)/gu, (m) => (/['’]/.test(m) ? "" : " ")).replace(/%/g, " percent").replace(/\s+/g, " ").trim();
+/** Each word's sound, joined, with a way back to the person's own words. */
+function sounded(t) {
+  const w = clean(t).split(" "), at = [];
+  let s = "";
+  for (const x of w) { if (s) s += " "; const start = s.length; s += latin(x).toLowerCase().replace(/ /g, "").replace(/aa+/g, "a"); at.push([start, s.length]); }
+  return { s, raw: ([a, b]) => { const i = at.findIndex((r) => r[1] > a), j = at.findLastIndex((r) => r[0] < b); return w.slice(i, j + 1).join(" "); }, rest: (n) => { const i = at.findIndex((r) => r[0] >= n); return i < 0 ? "" : w.slice(i).join(" "); } };
+}
+/** Is this for Dhruv? Gives back the words after his name. */
+/** How the ears spell his name when this person says it, learned in Settings. */
+let learned = [];
+const plain = (t) => sounded(t).s.replace(/[^a-z0-9]+/g, " ").trim();
+export const learn = (list) => { learned = list.map(String); };
+export const nameLike = (t) => { const s = plain(t).replace(/^(?:hey|hi|ok|okay|wake up|utho|uth) /, ""); return s && s.split(" ").length < 5 && s.length < 24 && !/^(?:hey|hi|ok|okay|yes|no|stop|thank you|you|the|a)$/.test(s) ? s : null; };
+export function wake(text) {
+  const mine = plain(text).replace(/^(?:hey|hi|ok|okay|wake up|utho|uth|suno) /, ""), own = learned.find((n) => mine === n || mine.startsWith(`${n} `));
+  if (own) { const r = afterName(text); if (r || mine === own) return { rest: r }; const w = clean(text).split(" "); if (own.length > 4) return { rest: w.slice(-mine.slice(own.length + 1).split(" ").length).join(" ") }; }
+  const x = sounded(text), m = x.s.match(WAKE);
+  if (m) return { rest: x.rest(m[0].length) };
+  // Hindi ears run his name into the words around it: "ओठधरो", "सुनोधरो आवाज़ कम करो", "धो यूट्यूब खोलो".
+  if (/^dr(?:oe|oo?|u)[fk]$/.test(x.s) || /^(?:u|o|a)th[ao]? ?(?:dha?ro?|dro)$/.test(x.s) || /^d[aeiou]*h?[aeiou]*r[aeou]+[bpvw]?$/.test(x.s)) return { rest: "" };
+  const h = x.s.match(/^(?:s[uao]no? ?dh?a?r?o|dho|dro|dhro|dhayo|dharo) /); if (h && x.s.split(" ").length < 7) return { rest: x.rest(h[0].length) };
+  const j = x.s.match(/^(?:he|hey|e|o|ai)d[ha]*r[uo]+(?:ph?|f|v|b|w)?a?(?: |$)/); if (j) return { rest: x.rest(j[0].length) }; // "हेदरूफ": hey and his name in one breath.
+  const e = x.s.match(new RegExp(`^(.+?) ${NAME}$`));
+  if (e) { const r = clean(text).split(" ").slice(0, -1).join(" "); if (/^(wake up|wakeup|utho|uth|jago|uth jao|jag jao)$/.test(e[1])) return { rest: "" }; if (rule(r)) return { rest: r }; }
+  const c = x.s.replace(/\./g, " ").replace(/\s+/g, " ").match(new RegExp(`^(${CALL})(?:${CLOSE})(?: |$)`));
+  if (c) { const r = afterName(text); if (r || (/(wake|get|uth|oth|jag)/.test(c[1]) && x.s.split(" ").length < 6)) return { rest: r }; }
+  return null;
+}
+/** The request that follows a misheard name: the longest ending that is a command. */
+export function afterName(text) { const w = clean(text).split(" "); for (let i = 1; i < Math.min(w.length, 7); i++) { const r = w.slice(i).join(" "); if (commands(r)) return r; } return ""; }
+/** English ears turn "ध्रुव" into words like "Draw a" or "Drift". Worth hearing once more as Hindi. */
+export const maybeHindi = (text) => /^\W*(?:hey |he |ok |the |a )?(?:d|dh|t|th)r[a-z]*\b/i.test(text.trim());
+/** His name was heard as a sound at the start. The words only have to agree that it wasn't ordinary talk, like "she drew a picture". */
+export function called(text) {
+  const x = sounded(text).s, n = x.split(" ").length, r = afterName(text);
+  if (r) return { rest: r };
+  if (/^(?:i|he|she|we|they|you|it|this|that|my|our|do|did|can|tell|who|main|mein|vo|wo|ye|yeh|ham|hum|tum|aap)\b/.test(x)) return null;
+  if (n <= 4) return { rest: "" };
+  return new RegExp(`^${CALL}(?:${NAME}|${CLOSE})(?: |$)`).test(x) ? { rest: clean(text).split(" ").slice(1).join(" ") } : null;
+}
+/** What the person really wrote, with its commas, question marks and signs, for words that go to someone else. */
+function asWritten(text, part) {
+  const src = text.trim().split(/\s+/), all = src.map((w) => clean(w)), want = part.split(" ");
+  for (let i = src.length - 1; i >= 0; i--) if (all[i] && all.slice(i).filter(Boolean).join(" ") === part) return src.slice(i).join(" ").replace(/^["“,:]+|["”]+$/g, "");
+  return want.length ? part : "";
+}
+export function rule(text) {
+  const x = sounded(text.replace(/^(?:can you |could you |will you |please )+/i, "").replace(/ please[.!]?$/i, ""));
+  for (const [re, tool, args] of RULES) {
+    const m = re.exec(x.s);
+    if (!m) continue;
+    const g = (i) => (m.indices[i] ? x.raw(m.indices[i]) : undefined), l = (i) => m[i];
+    const a = args(g, l); for (const k of ["text", "request", "fact"]) if (a[k]) a[k] = asWritten(text, a[k]);
+    return { tool, args: a };
+  }
+  return null;
+}
+const S = (t) => sounded(t).s;
+export const isYes = (t) => /^(?:(?:yes|yeah|yep|yup|sure|ok|okay|han|ha|ji|ji han|theek hai|thik hai|do it|go ahead|send it|send|confirm|kar do|karo|bhej do|bhejo|please|dhruv)(?: |$))+$/.test(S(t));
+export const isNo = (t) => /^(?:no|nope|nahi|nahin|nah|na|mat|cancel|dont|don't|stop|ruko|rehne do|leave it|never mind|nevermind)(?: .*)?$/.test(S(t));
+export const isStop = (t) => /^(?:(?:dhruv|hey|please|ok) )*(?:stop(?: it| talking)?|quiet|be quiet|shut up|chup(?: ho jao| raho)?|ruko|ruk jao|bas|enough)(?: dhruv)?$/.test(S(t));
+export const isSleep = (t) => /^(?:go to sleep|sleep|good ?night|so jao|so ja|thats all|that is all|bye|bye bye|goodbye|shubh ratri|shubhratri)(?: dhruv)?$/.test(S(t));
+/** "open chrome and turn the volume down" is two commands, if both halves make sense. */
+export function commands(text) {
+  const whole = /^(?:open|launch|start|find)\b/i.test(clean(text)) && rule(text);
+  if (whole && /^whatsapp_(?:call|send)$/.test(whole.tool)) return [whole];
+  const parts = clean(text).split(/ (?:and then|and|then|aur phir|aur|phir|और फिर|और|फिर) /i);
+  // "Read that, then put it in a file": a step that leans on the one before is a job for the brain.
+  if (parts.length > 1 && parts.slice(1).some((p) => /\b(?:it|that|them|those|the (?:result|answer|summary|list)s?|usko|isko|use|unko)\b|उसको|उसे|इसे|इसको/i.test(p))) return null;
+  if (parts.length > 1 && parts.length < 6) { const r = parts.map(rule); if (r.every(Boolean) && !/^(whatsapp_send|email_send|note|remember|type_text|ask_ai|make_file|remind)$/.test(r[0].tool)) return r; }
+  const one = rule(text);
+  return one ? [one] : null;
+}

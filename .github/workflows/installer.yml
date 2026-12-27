@@ -1,0 +1,24 @@
+name: Build the installer
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  installer:
+    if: github.repository == 'prabhatdubeypd/dhruv-app'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+        env: { NODE_LLAMA_CPP_SKIP_DOWNLOAD: "true" }
+      - run: npm run build
+      - run: npx electron-builder --win --publish never
+      - name: Make the release
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          sha256sum release/Dhruv-Setup.exe
+          gh release create "$GITHUB_REF_NAME" release/Dhruv-Setup.exe --title "Dhruv ${GITHUB_REF_NAME#v}" --notes "For Windows 11. Open Dhruv-Setup.exe. Windows may show \"protected your PC\", because the app is not signed yet: press More info, then Run anyway. The full guide is at https://dhruv.prabhatdubey.com and in the README."

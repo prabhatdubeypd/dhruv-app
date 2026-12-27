@@ -1,0 +1,23 @@
+DHRUV: LICENCES AND RULES
+
+Dhruv's voice is made by a computer. If you publish something he says, say clearly that a machine made it.
+
+RULES FOR THE VOICE
+By using Dhruv you agree to the use limits in Attachment A of supertonic-3-voice.txt (same folder). In short: do not use the voice to break the law, to harm children, to spread lies meant to hurt someone, to harass or defame, to pretend to be another person without their consent, to discriminate, or to give medical advice. The full text there is what counts.
+
+DHRUV HIMSELF
+Copyright 2026 Prabhat Creatives. Open source under the GPL 3.0. No warranty. The code: https://github.com/prabhatdubeypd/dhruv-app
+
+WHAT DHRUV IS BUILT ON
+Supertonic 3 voice model, Supertone Inc.    BigScience Open RAIL-M (full copy in this folder)
+Supertonic code, Supertone Inc.             MIT
+sherpa-onnx                                 Apache 2.0
+eSpeak NG, inside sherpa-onnx               GPL 3.0, https://github.com/espeak-ng/espeak-ng
+ONNX Runtime, Microsoft                     MIT
+Whisper, OpenAI                             MIT
+Silero VAD                                  MIT
+Omnilingual ASR, Meta                       Apache 2.0
+Qwen 3.5, Alibaba                           Apache 2.0
+node-llama-cpp and llama.cpp                MIT
+Electron, React, three.js, ws, ImapFlow     MIT
+Nodemailer                                  MIT No Attribution

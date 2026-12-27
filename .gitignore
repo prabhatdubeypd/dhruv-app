@@ -1,0 +1,11 @@
+node_modules/
+dist/
+models/
+data/
+.env*
+*.log
+.claude/
+scripts/try-*.mjs
+scripts/make-talk.mjs
+release/
+site-dist/

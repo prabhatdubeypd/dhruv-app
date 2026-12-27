@@ -1,0 +1,28 @@
+/* Dhruv is the pole star: the one still point while every other star circles it. The circling trails draw his letter, D. */
+import { writeFileSync, mkdirSync, readFileSync, rmSync, existsSync } from "node:fs"; import { spawnSync } from "node:child_process"; import { fileURLToPath } from "node:url"; import { join } from "node:path"; import { tmpdir } from "node:os"; import { inflateSync, deflateSync, crc32 } from "node:zlib";
+const root = fileURLToPath(new URL("..", import.meta.url)), out = join(root, "brand"); mkdirSync(out, { recursive: true });
+const X = 116, Y = 128, at = (r, d) => { const a = (d * Math.PI) / 180; return `${(X + r * Math.cos(a)).toFixed(1)} ${(Y + r * Math.sin(a)).toFixed(1)}`; }, arc = (r, a, b) => `M${at(r, a)}A${r} ${r} 0 ${b - a > 180 ? 1 : 0} 1 ${at(r, b)}`;
+const star = (R, r) => `M${X} ${Y - R}Q${X + r} ${Y - r} ${X + R} ${Y}Q${X + r} ${Y + r} ${X} ${Y + R}Q${X - r} ${Y + r} ${X - R} ${Y}Q${X - r} ${Y - r} ${X} ${Y - R}Z`;
+const mark = (small) => `<g fill="none" stroke="url(#g)" stroke-linecap="round"><path stroke-width="${small ? 24 : 17}" d="M68 204V52Q68 44 76 44H${X}A84 84 0 0 1 ${X} 212H102"/>${small ? "" : `<path stroke-width="5" opacity=".75" d="${arc(62, -74, 22)}"/><path stroke-width="5" opacity=".45" d="${arc(62, 40, 84)}"/>`}</g><path fill="#fff3d6" d="${star(small ? 44 : 37, small ? 9 : 6)}"/>`;
+const defs = `<defs><linearGradient id="g" x1="60" y1="40" x2="196" y2="212" gradientUnits="userSpaceOnUse"><stop stop-color="#ffd27a"/><stop offset=".55" stop-color="#ffa62b"/><stop offset="1" stop-color="#d9720b"/></linearGradient></defs>`;
+const svg = (body, bg) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Dhruv">${defs}${bg ? '<rect width="256" height="256" rx="58" fill="#0a0f13"/>' : ""}<g transform="translate(-5 0)">${body}</g></svg>`;
+const files = { "logo.svg": svg(mark(false)), "icon.svg": svg(mark(false), true), "icon-small.svg": svg(mark(true), true) };
+for (const [f, s] of Object.entries(files)) writeFileSync(join(out, f), s); writeFileSync(join(root, "web/public/icon.svg"), files["icon.svg"]);
+const edge = [process.env["ProgramFiles(x86)"], process.env.ProgramFiles].map((p) => join(p || "", "Microsoft/Edge/Application/msedge.exe")).find(existsSync), work = join(tmpdir(), "dhruv-logo");
+/** Edge can't open a tiny window, so the corner is cut out of a larger picture. */
+function clip(b, n) {
+  let p = 8, w = 0, bpp = 4; const id = []; while (p < b.length) { const l = b.readUInt32BE(p), t = b.toString("latin1", p + 4, p + 8), d = b.subarray(p + 8, p + 8 + l); if (t === "IHDR") { w = d.readUInt32BE(0); bpp = d[9] === 6 ? 4 : 3; } if (t === "IDAT") id.push(d); p += l + 12; }
+  const raw = inflateSync(Buffer.concat(id)), row = w * bpp; let prev = Buffer.alloc(row); const rows = [];
+  for (let y = 0; y < n; y++) { const f = raw[y * (row + 1)], c = Buffer.from(raw.subarray(y * (row + 1) + 1, (y + 1) * (row + 1))); for (let x = 0; x < row; x++) { const a = x >= bpp ? c[x - bpp] : 0, u = prev[x], k = x >= bpp ? prev[x - bpp] : 0; let v = 0; if (f === 1) v = a; else if (f === 2) v = u; else if (f === 3) v = (a + u) >> 1; else if (f === 4) { const q = a + u - k, pa = Math.abs(q - a), pb = Math.abs(q - u), pc = Math.abs(q - k); v = pa <= pb && pa <= pc ? a : pb <= pc ? u : k; } c[x] = (c[x] + v) & 255; } prev = c; const o = Buffer.alloc(1 + n * 4); for (let x = 0; x < n; x++) { c.copy(o, 1 + x * 4, x * bpp, x * bpp + 3); o[4 + x * 4] = bpp === 4 ? c[x * bpp + 3] : 255; } rows.push(o); }
+  const chunk = (t, d) => { const c = Buffer.concat([Buffer.from(t), d]), l = Buffer.alloc(4), e = Buffer.alloc(4); l.writeUInt32BE(d.length); e.writeUInt32BE(crc32(c)); return Buffer.concat([l, c, e]); }, h = Buffer.alloc(13); h.writeUInt32BE(n, 0); h.writeUInt32BE(n, 4); h[8] = 8; h[9] = 6;
+  return Buffer.concat([b.subarray(0, 8), chunk("IHDR", h), chunk("IDAT", deflateSync(Buffer.concat(rows))), chunk("IEND", Buffer.alloc(0))]);
+}
+const png = (name, size) => { mkdirSync(work, { recursive: true }); const h = join(work, "p.html"), o = join(work, `${size}.png`); writeFileSync(h, `<style>*{margin:0}html{background:transparent}svg{display:block;width:${size}px;height:${size}px}</style>${files[name]}`); rmSync(o, { force: true }); spawnSync(edge, ["--headless=new", "--disable-gpu", `--user-data-dir=${join(work, "e")}`, "--hide-scrollbars", "--default-background-color=00000000", "--force-device-scale-factor=1", `--window-size=${Math.max(size, 500)},${Math.max(size, 500)}`, `--screenshot=${o}`, h], { timeout: 30000 }); const big = readFileSync(o); return size >= 500 ? big : clip(big, size); };
+export { png, files, work, out, root };
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const pics = [16, 24, 32, 48].map((n) => [n, png("icon-small.svg", n)]).concat([64, 128, 256].map((n) => [n, png("icon.svg", n)]));
+  const crop = pics; const head = Buffer.alloc(6 + 16 * crop.length); head.writeUInt16LE(1, 2); head.writeUInt16LE(crop.length, 4); let at2 = head.length;
+  crop.forEach(([n, b], i) => { const o = 6 + i * 16; head[o] = n % 256; head[o + 1] = n % 256; head.writeUInt16LE(1, o + 4); head.writeUInt16LE(32, o + 6); head.writeUInt32LE(b.length, o + 8); head.writeUInt32LE(at2, o + 12); at2 += b.length; });
+  writeFileSync(join(out, "dhruv.ico"), Buffer.concat([head, ...crop.map((c) => c[1])])); writeFileSync(join(out, "icon-512.png"), png("icon.svg", 512));
+  files.off = files["icon-small.svg"].replace(/#ffd27a|#ffa62b|#d9720b/g, "#7d8b92").replace("#fff3d6", "#c3ccd1"); writeFileSync(join(out, "tray-on.png"), png("icon-small.svg", 32)); writeFileSync(join(out, "tray-off.png"), png("off", 32)); console.log("The logo is ready."); process.exit(0);
+}
