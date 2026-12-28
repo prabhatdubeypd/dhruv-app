@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { openMic, micNow } from "./mic.js";
 
 export const shell = window.dhruvApp;
 const KEY = document.querySelector('meta[name="dhruv-key"]').content;
@@ -36,14 +37,16 @@ export function useDhruv() {
   /** A soft rising note, so you know he heard you before he speaks. */
   const chime = useCallback(() => { const o = audio(), t = o.c.currentTime; o.c.resume(); const soft = o.c.createBiquadFilter(); soft.type = "lowpass"; soft.frequency.value = 1400; soft.connect(o.c.destination); for (const [f, at, v] of [[294, 0, 0.035], [440, 0.09, 0.03], [587, 0.18, 0.018]]) { const n = o.c.createOscillator(), g = o.c.createGain(); n.frequency.value = f; g.gain.setValueAtTime(0, t + at); g.gain.linearRampToValueAtTime(v, t + at + 0.09); g.gain.setTargetAtTime(0, t + at + 0.12, 0.22); n.connect(g); g.connect(soft); n.start(t + at); n.stop(t + at + 1.4); } }, [audio]);
 
+  const again = useRef(null);
   const micOff = useCallback(() => { const m = mic.current; mic.current = null; if (m) { m.stream.getTracks().forEach((t) => t.stop()); m.c.close(); } send({ type: "mic", on: false }); up({ mic: false }); }, [send, up]);
   const micOn = useCallback(async () => {
     if (mic.current) return;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+      const { stream, now } = await openMic(); if (mic.current) return stream.getTracks().forEach((t) => t.stop());
       const c = new AudioContext({ sampleRate: 16000 }); await c.audioWorklet.addModule("/mic.js");
       const n = new AudioWorkletNode(c, "mic"); n.port.onmessage = (e) => send(e.data); c.createMediaStreamSource(stream).connect(n);
-      mic.current = { stream, c }; stream.getTracks()[0].onended = micOff; audio().c.resume();
+      mic.current = { stream, c, now }; stream.getTracks()[0].onended = () => { micOff(); setTimeout(() => again.current?.(), 1200); }; // Earphones pulled out: carry on with the next microphone.
+      audio().c.resume();
       try { localStorage.setItem("mic", "1"); } catch { /* he asks again next time */ }
       up({ mic: true, note: "" });
     } catch (e) { up({ note: e.name === "NotAllowedError" ? shell ? "Windows is blocking the microphone. Allow it for desktop apps in Settings, Privacy, Microphone." : "The microphone is blocked. Click the icon in the address bar to allow it, or type to me." : "I can't find a microphone. You can type to me." }); }
@@ -79,6 +82,9 @@ export function useDhruv() {
   useEffect(() => { let was; try { was = localStorage.getItem("mic"); } catch { /* first visit */ } if (s.on && was && !mic.current) navigator.permissions?.query({ name: "microphone" }).then((p) => p.state === "granted" && micOn()).catch(() => {}); }, [s.on, micOn]);
   /* In the background app: listen from the start, and obey the tray. */
   useEffect(() => { if (shell && s.on) shell.setup().then((x) => x.welcome || micOn()); }, [s.on, micOn]); // Before the welcome is finished, the microphone stays off.
+  again.current = micOn;
+  /* Earphones came or went: move to the microphone Windows now uses. */
+  useEffect(() => { const md = navigator.mediaDevices; if (!md?.addEventListener) return; let t; const look = () => { clearTimeout(t); t = setTimeout(async () => { const m = mic.current; if (!m) return; const now = micNow(await md.enumerateDevices().catch(() => [])); if (now && now !== m.now && mic.current === m) { micOff(); micOn(); } }, 1200); }; md.addEventListener("devicechange", look); return () => { clearTimeout(t); md.removeEventListener("devicechange", look); }; }, [micOn, micOff]);
   useEffect(() => { shell?.mic(s.mic); }, [s.mic]);
   useEffect(() => { if (!shell) return; const off = [shell.onMic((on) => (on ? micOn() : micOff())), shell.onWake(() => { micOn(); send({ type: "wake" }); })]; return () => off.forEach((f) => f()); }, [micOn, micOff, send]);
   const clearNote = useCallback(() => up({ note: "" }), [up]);
