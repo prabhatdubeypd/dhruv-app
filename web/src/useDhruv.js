@@ -41,14 +41,14 @@ export function useDhruv() {
   /** A soft rising note, so you know he heard you before he speaks. */
   const chime = useCallback(() => { const o = audio(), t = o.c.currentTime; o.c.resume(); const soft = o.c.createBiquadFilter(); soft.type = "lowpass"; soft.frequency.value = 1400; soft.connect(o.c.destination); for (const [f, at, v] of [[294, 0, 0.035], [440, 0.09, 0.03], [587, 0.18, 0.018]]) { const n = o.c.createOscillator(), g = o.c.createGain(); n.frequency.value = f; g.gain.setValueAtTime(0, t + at); g.gain.linearRampToValueAtTime(v, t + at + 0.09); g.gain.setTargetAtTime(0, t + at + 0.12, 0.22); n.connect(g); g.connect(soft); n.start(t + at); n.stop(t + at + 1.4); } }, [audio]);
 
-  const again = useRef(null);
+  const again = useRef(null), flow = useRef(0);
   const micOff = useCallback(() => { mic.current?.off(); send({ type: "mic", on: false }); up({ mic: false }); }, [send, up]);
   const micOn = useCallback(async () => {
     mic.current ??= oneMic(async () => {
       const { stream, now } = await openMic();
       try {
         const c = new AudioContext({ sampleRate: 16000 }); await c.audioWorklet.addModule("/mic.js");
-        const n = new AudioWorkletNode(c, "mic"); n.port.onmessage = (e) => again.current?.send(e.data); c.createMediaStreamSource(stream).connect(n);
+        const n = new AudioWorkletNode(c, "mic"); flow.current = Date.now(); n.port.onmessage = (e) => { flow.current = Date.now(); again.current?.send(e.data); }; c.createMediaStreamSource(stream).connect(n);
         stream.getTracks()[0].onended = () => { again.current?.off(); setTimeout(() => again.current?.on(), 1200); }; // Earphones pulled out: carry on with the next microphone.
         return { stream, c, n, now };
       } catch (e) { stream.getTracks().forEach((t) => t.stop()); throw e; }
@@ -101,6 +101,8 @@ export function useDhruv() {
   /* In the background app: listen from the start, and obey the tray. */
   useEffect(() => { if (shell && s.on) shell.setup().then((x) => x.welcome || micOn()); }, [s.on, micOn]); // Before the welcome is finished, the microphone stays off.
   again.current = { on: micOn, off: micOff, send };
+  /* The line to a microphone can die without a word, for example when Bluetooth earphones connect. No sound for a while means: open it again. */
+  useEffect(() => { let tries = 0; const t = setInterval(() => { const m = mic.current?.now; if (!m) return; const quiet = Date.now() - flow.current; if (quiet < 3000) { tries = 0; return; } if (quiet < 6000 * Math.min(10, 1 + tries)) return; tries++; micOff(); micOn(); }, 2000); return () => clearInterval(t); }, [micOn, micOff]);
   /* Earphones came or went: move to the microphone Windows now uses. */
   useEffect(() => { const md = navigator.mediaDevices; if (!md?.addEventListener) return; let t, outs = null; const plugged = async () => { const l = (await md.enumerateDevices().catch(() => [])).filter((d) => d.kind === "audiooutput" && !["default", "communications"].includes(d.deviceId)).map((d) => d.label); if (outs && l.some((x) => !outs.includes(x))) send({ type: "plugged" }); outs = l; }; plugged(); const look = () => { clearTimeout(t); t = setTimeout(async () => { plugged(); forgive(); const m = mic.current?.now; if (!m) return; const now = micNow(await md.enumerateDevices().catch(() => [])); if (now && now !== m.now && mic.current.now === m) { micOff(); micOn(); } }, 1200); }; md.addEventListener("devicechange", look); return () => { clearTimeout(t); md.removeEventListener("devicechange", look); }; }, [micOn, micOff, send]);
   useEffect(() => { shell?.mic(s.mic); }, [s.mic]);

@@ -38,7 +38,7 @@ const RULES = [
   R("(?:pick|choose|give me|tell me)(?: a| any| random)* number (?:between|from) (\\d+) (?:to|and) (\\d+)", "chance", (g) => ({ what: `${g(1)} to ${g(2)}` })),
   R("(?:choose|pick|decide)(?: one| between| for me)* (.+? (?:or|ya) .+)", "chance", (g) => ({ what: g(1) })),
   R("(?:how much |whats the |what is the )?(?:free |disk |my )*(?:storage|disk space|space)(?: is| do i have)?(?: left| free)?(?: on (?:my |the )?(?:laptop|computer|disk))?|(?:storage|space|jagah) kitn[iae] (?:bachi|bacha|khali|baki)(?: hai)?", "storage"),
-  R(`(?:why is (?:my |the )?${LAP} (?:so )?slow|whats (?:slowing|making) (?:my |the )?${LAP}(?: down| slow)?|which app(?:s)? (?:is|are) using (?:the )?(?:most )?memory|${LAP} (?:slow|dhima) kyo?n?u? (?:hai|chal raha hai|ho gaya))`, "whats_slow"),
+  R(`(?:why is (?:my |the )?${LAP} (?:so )?slow|what(?:s| is) (?:slowing|making) (?:my |the )?${LAP}(?: down| slow)?|which app(?:s)? (?:is|are) using (?:the )?(?:most )?memory|${LAP} (?:slow|dhima) kyo?n?u? (?:hai|chal raha hai|ho gaya))`, "whats_slow"),
   R("(?:is (?:the |my )?(?:internet|wifi|net) (?:working|ok|on|slow|down)|am i online|check (?:the |my )?(?:internet|net|connection)|(?:internet|net) (?:chal raha|chal rahi|kaam kar raha)(?: hai)?(?: kya)?)", "internet_check"),
   /* Everyday talk that must work at once, with no key and no internet. */
   TALK(`(?:whats|what is|tell me|say|do you know) my name|who am i|mer[ae] na+m kya${HAI}|main? kaun (?:hun|hu|hoon)`, "me"),
@@ -78,7 +78,7 @@ const RULES = [
   R("(?:take (?:a )?)?(?:screenshot|screen shot|skrinshot)(?: lo| le lo)?" + DO, "screenshot"),
   R("(?:lock (?:the |my )?(?:laptop|computer|pc|screen)|(?:laptop|computer) lock)" + DO, "lock_laptop"),
   R("(?:cancel|stop)(?: the)? (?:shut ?down|restart)|(?:shut ?down|restart) (?:cancel|roko)" + DO, "cancel_power"),
-  R("(?:shut ?down|turn off|switch off)(?: the| my)?(?: laptop| computer| pc)?|(?:laptop|computer|kampyutar) band" + DO, "power", () => ({ action: "shutdown" })),
+  R("(?:shut ?down|turn off|switch off)(?: the| my)?(?: laptop| computer| pc)?|" + LAP + "(?: ko)? (?:band|shut ?down)" + DO, "power", () => ({ action: "shutdown" })),
   R("(?:restart|reboot)(?: the| my)?(?: laptop| computer| pc)?" + DO, "power", () => ({ action: "restart" })),
   R("(?:put (?:the |my )?(?:laptop|computer) to sleep|sleep (?:the )?(?:laptop|computer))", "power", () => ({ action: "sleep" })),
   R("(?:turn|switch) (on|off)(?: the| my)? (wi ?fi|bluetooth)", "radio", (g) => ({ which: g(2), on: /on/i.test(g(1)) })),
@@ -152,6 +152,7 @@ const RULES = [
   R("(?:click|tap)(?: on)?(?: the)? (.+?)(?: button| link)?|(.+?) (?:par|pe) klik" + DO, "click", (g) => ({ name: g(1) || g(2) })),
   R("type (.+)|(.+) type karo", "type_text", (g) => ({ text: g(1) || g(2) })),
 
+  R("(?:find|search for|where is)(?: my| the| a)? ((?:\\S+ ){0,3}(?:resume|cv|biodata|pdf|documents?|photos?|assignment|report|presentation|ppt|certificate|marksheet|ticket))", "find_file", (g) => ({ name: g(1) })),
   R("(?:find|search for|where is)(?: my| the| a)? (?:file (?:called |named )?(.+)|(.+?) file)", "find_file", (g) => ({ name: g(1) || g(2) })),
   R("open(?: my| the)? (?:folder (.+)|(.+?) folder|(downloads|documents|desktop|pictures))", "open_folder", (g) => ({ name: g(1) || g(2) || g(3) })),
   R("open(?: my| the)? (?:file (.+)|(.+?) file|(.+\\.\\w{2,4}))", "open_file", (g) => ({ name: g(1) || g(2) || g(3) })),
@@ -166,7 +167,7 @@ const RULES = [
   R("open (?:the )?(display|sound|wifi|bluetooth|apps|update|battery)? ?settings", "settings_page", (g) => ({ page: (g(1) || "").toLowerCase() })),
   R(`(?:close|quit|exit)(?: the| my)? (.+?)(?: ${W})?|(.+?)(?: ${W})? (?:ko )?(?:band|close)(?: karo| kar do| kardo)`, "close_app", (g) => ({ name: g(1) || g(2) })),
   R("(?:switch|go) to (?:the )?(?!sleep\\b|bed\\b)(.+)", "switch_app", (g) => ({ name: g(1) })),
-  R(`(?:open|launch|start)(?: up| the| my)? (.+?)(?: ${W})?(?: please)?|(.+?)(?: ${W})? (?:ko )?${OPEN}${DO}`, "OPEN", (g) => ({ name: g(1) || g(2) })),
+  R(`(?:open|launch|start)(?: up| the| my)? (.+?)(?: ${W})?(?: please)?|(.+?)(?: ${W})? (?:ko )?${OPEN}${DO}`, "OPEN", (g, l) => ({ name: g(1) || g(2), ...(!l(1) && /chala/.test(l(0)) ? { play: true } : {}) })), // "Kesariya chalao" may be a song.
 ];
 
 

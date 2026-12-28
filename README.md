@@ -10,6 +10,8 @@ Made by **Prabhat Creatives**. Also see [PIP Lab](https://lab.prabhatdubey.com) 
 
 ## How to use him
 
+Everything he can do is in the [full guide (PDF)](https://dhruv.prabhatdubey.com/Dhruv-Guide.pdf). It also downloads with Dhruv from [his website](https://dhruv.prabhatdubey.com).
+
 1. **Install.** Open `Dhruv-Setup.exe`. Windows may show "protected your PC", because the app is new and not signed. Press **More info**, then **Run anyway**.
 2. **Let him get ready.** The first time, he downloads his ears and voice, about 370 MB. If the internet drops, press Try again and he carries on. About 2 GB more comes later in the background.
 3. **Say "Dhruv", or clap twice.** He asks what to call you: type any name, or press Start and tell him. From now on he waits near the clock.

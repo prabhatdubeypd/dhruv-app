@@ -36,6 +36,13 @@ function frame(t) {
 }
 requestAnimationFrame(frame);
 
+/* ---- the full guide comes along with the installer ---- */
+let given = 0;
+$$("a.get").forEach((a) => a.addEventListener("click", () => {
+  if (Date.now() - given < 60000) return; given = Date.now(); // Pressing twice gives one guide.
+  const g = document.createElement("a"); g.href = "./Dhruv-Guide.pdf"; g.download = "Dhruv-Guide.pdf"; document.body.append(g); g.click(); g.remove();
+}));
+
 /* ---- talk to him ---- */
 const SAY = {
   call: { reply: "Call Mummy now?", ask: ["yes", "Calling Mummy.", "no", "Okay, I won’t."] },
