@@ -1,6 +1,6 @@
 import test, { after } from "node:test"; import assert from "node:assert/strict"; import { mkdtempSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
 process.env.DHRUV_NO_BRAIN = "1"; process.env.DHRUV_DATA = mkdtempSync(join(tmpdir(), "dhruv-"));
-const store = await import("../server/store.js"), { setSecret, hasSecret, getSecret } = await import("../server/secrets.js"), { think, jobStep, see, compose, brainName, onlineReady, earsOnline } = await import("../server/brain.js"), { moveOld, keepKey } = await import("../server/thinkers.js"), { psStop } = await import("../server/ps.js");
+const store = await import("../server/store.js"), { setSecret, hasSecret, getSecret } = await import("../server/secrets.js"), { think, jobStep, see, compose, brainName, onlineReady, earsOnline, babble } = await import("../server/brain.js"), { moveOld, keepKey } = await import("../server/thinkers.js"), { psStop } = await import("../server/ps.js");
 const real = fetch; after(() => { globalThis.fetch = real; psStop(); store.close(); });
 let sent = [], answer = () => Response.json({}); globalThis.fetch = async (u, q = {}) => { const b = typeof q.body === "string" ? JSON.parse(q.body) : q.body; sent.push({ url: String(u), b, h: q.headers }); return answer(String(u), b); };
 const o = { text: "why is the sky blue", memory: { facts: [], old: [] }, recent: [{ who: "dhruv", text: "Hello" }], signal: new AbortController().signal, allowTools: true };
@@ -54,4 +54,9 @@ test("a job goes on with a free brain only while it has seen nothing private", a
   const go = (messages) => jobStep({ messages, tools: ["look_up"], signal: new AbortController().signal }); assert.deepEqual((await go(done("look_up"))).calls, [{ id: "2", tool: "look_up", args: { query: "x" } }]);
   const n = sent.length; await assert.rejects(go(done("email_read"))); assert.ok(!sent.slice(n).some((x) => is(x.url)));
   answer = () => new Response("{}", { status: 401 }); assert.match((await keepKey("openrouterKey", "bad")).text, /doesn't accept/); answer = () => Response.json({ data: { free_model_daily_requests: { remaining: 48, limit: 50 } } }); assert.match((await keepKey("openrouterKey", "good")).text, /connected\. 48 free/); await setSecret("openrouterKey", "");
+});
+test("a free model that gets stuck on one word is never read out", async () => {
+  await setSecret("onlineKey", "g-test"); await setSecret("geminiKey", "m-test"); await setSecret("openrouterKey", "r-test"); await new Promise((k) => setTimeout(k, 1100)); const said = [];
+  answer = (u) => (/openrouter.*chat/.test(u) ? groqSays("नहीं आई आई आई आई आई आई") : u.includes("groq") ? new Response("{}", { status: 429 }) : groqSays("From Gemini.")); const n = sent.length, r = await think({ ...o, onText: (t) => said.push(t) }); assert.ok(sent.slice(n).some((x) => /openrouter.*chat/.test(x.url))); assert.equal(r.say, "From Gemini."); assert.ok(!said.join("").includes("आई"));
+  assert.ok(!babble("बहुत बहुत धन्यवाद, धीरे धीरे चलो")); await setSecret("openrouterKey", "");
 });

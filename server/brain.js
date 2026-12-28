@@ -68,8 +68,10 @@ const tools = (list = [...SKILLS.values()].filter((s) => !s.hidden)) => list.map
 /* Free plans count words per minute, so he only takes along the tools that fit the request, and asks for more when he needs them. */
 const MORE = { type: "function", function: { name: "more_tools", description: "Look for another tool, when none of these can do what the user asked", parameters: { type: "object", properties: { need: { type: "string", description: "what the tool should do, in simple English words" } } } } };
 /* The spare brains, both on free plans: open models from OpenRouter, then Google's Gemini. They may learn from what they get, so files, email, the screen, memory and anything he read from them never go there. */
-const FREE = { url: "https://openrouter.ai/api/v1", model: "z-ai/glm-5.3:free", models: ["z-ai/glm-5.3:free", "google/gemma-4-31b-it:free", "nvidia/nemotron-3.5-lightning:free"], any: "openrouter/free" }; // Only free ones, or falling back would cost money. `any`: when all of these are gone one day.
+const STEADY = "nvidia/nemotron-3.5-super-vl:free", BIG = "z-ai/glm-5.3:free", FREE = { url: "https://openrouter.ai/api/v1", model: STEADY, models: [STEADY, "google/gemma-4-31b-it:free", BIG], any: "openrouter/free" }; // Measured: the big one is often full, so talking starts with the steady one. A long job can wait, so it starts with the big one. // Only free ones, or falling back would cost money. `any`: when all of these are gone one day.
 const tiredUntil = {};
+/** A small free model sometimes gets stuck and says one word again and again, mostly in Hindi. That is never read out. */
+export const babble = (t) => /(?:^|\s)(\S+)(?:\s+\1){4,}(?=\s|$)/u.test(t);
 /** Which spare brains can answer now, in order. */
 function spares() { const g = spareKey(); return [hasSecret("openrouterKey") && { ...FREE, name: "OpenRouter", key: "openrouterKey", how: "chat", free: true }, g && { ...SPARE, name: "Gemini", key: g, how: "chat" }].filter((x) => x && !(tiredUntil[x.name] > Date.now())); }
 const freeExtras = (to, model) => (to.free ? { reasoning: { effort: "low" }, ...(model === to.model ? { models: to.models } : {}) } : {});
@@ -101,7 +103,7 @@ async function askOnline(o, model) {
   const messages = [{ role: "system", content: `${WHO()}${SPEAK[lang]}\nUse a tool when the user wants something done. The app asks the user before risky ones, so just call them. Their words came through a microphone and may be English, Hindi or both mixed, in either alphabet. A word may be misheard as one that sounds alike, so go by what they most likely meant, and use the last few turns to understand words like it, that, him or उसे. If you truly can't tell, ask one short question instead of guessing. For live facts, prices, scores or anything recent, call look_up. When later steps need the result of earlier ones, like find out, then write, then send, call do_job once with the whole request.` }, { role: "system", content: context(memory) }, ...recent.slice(-8).map((t) => ({ role: t.who === "you" ? "user" : "assistant", content: t.text })), { role: "user", content: `${data ? `<data>\n${data}\n</data>\n` : ""}${text}` }], kit = offer ? { tools: [...tools(offer), MORE] } : {}; let m;
   if (to.how !== "chat") { const a = await ask({ ...to, model }, { messages, ...kit, max: 4000, effort: "low", onText: stream && ((x) => o.onText(x.replace(/[*_#`]/g, ""))) }, AbortSignal.any([signal, AbortSignal.timeout(60000)])).catch((e) => { if (e.usd) addSpend(e.usd); throw e; }); addSpend(a.usd); m = a.message; }
   else {
-  const r = await fetch(`${base.replace(/\/$/, "")}/chat/completions`, { method: "POST", signal: AbortSignal.any([signal, AbortSignal.timeout(to.id ? 45000 : 20000)]), headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, body: JSON.stringify({ model, max_tokens: to.id || to.free ? 4000 : 1200, ...freeExtras(to, model), ...(stream ? { stream: true, stream_options: { include_usage: true } } : {}), ...((groq && /gpt-oss/.test(model)) || to.id ? { reasoning_effort: "low" } : {}), messages, ...kit }) });
+  const r = await fetch(`${base.replace(/\/$/, "")}/chat/completions`, { method: "POST", signal: AbortSignal.any([signal, AbortSignal.timeout(to.id ? 45000 : to.free ? 14000 : 20000)]), headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, body: JSON.stringify({ model, max_tokens: to.id ? 4000 : to.free ? 2000 : 1200, ...freeExtras(to, model), ...(stream ? { stream: true, stream_options: { include_usage: true } } : {}), ...((groq && /gpt-oss/.test(model)) || to.id ? { reasoning_effort: "low" } : {}), messages, ...kit }) });
   seeLimits(r, model);
   // Groq counts each of its models separately, so when one is busy its smaller sister answers.
   if (r.status === 429 && groq && model !== "openai/gpt-oss-20b") return askOnline(o, "openai/gpt-oss-20b");
@@ -122,8 +124,8 @@ const PUBLIC = new Set(["look_up", "read_page", "weather", "news", "play", "open
 async function freeStep(to, { messages, names, lang, signal, last, extra }) {
   const key = await getSecret(to.key), body = (model) => JSON.stringify({ model, max_tokens: 6000, ...freeExtras(to, model), messages: [{ role: "system", content: `${WHO()}${SPEAK[lang]}${JOB} Now it is ${new Date().toLocaleString("en-IN", { dateStyle: "full", timeStyle: "short" })}.` }, ...messages.map(({ raw, ...m }) => m)], tools: tools([...SKILLS.values()].filter((t) => names.includes(t.name)).concat(extra)), tool_choice: last ? "none" : "auto" });
   const go = (model) => fetch(`${to.url}/chat/completions`, { method: "POST", signal: AbortSignal.any([signal, AbortSignal.timeout(90000)]), headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, body: body(model) });
-  let r = await go(to.model); if (!r.ok && ![401, 402, 403, 429].includes(r.status)) r = await go(to.any); countFree(key); if (r.status === 429) rest(to, r); if (!r.ok) throw trouble(to, r.status, await r.text().catch(() => ""));
-  const m = (await r.json()).choices?.[0]?.message || {}, l = (m.tool_calls || []).slice(0, 5), say = String(m.content || "").replace(/<think>[\s\S]*?<\/think>/g, "").replace(/[*_#`]/g, "").trim(); if (!l.length && !say) throw new Error("empty");
+  to = { ...to, model: BIG, models: [...to.models].reverse() }; let r = await go(to.model); if (!r.ok && ![401, 402, 403, 429].includes(r.status)) r = await go(to.any); countFree(key); if (r.status === 429) rest(to, r); if (!r.ok) throw trouble(to, r.status, await r.text().catch(() => ""));
+  const m = (await r.json()).choices?.[0]?.message || {}, l = (m.tool_calls || []).slice(0, 5), say = String(m.content || "").replace(/<think>[\s\S]*?<\/think>/g, "").replace(/[*_#`]/g, "").trim(); if (!l.length && (!say || babble(say))) throw new Error("empty");
   return { calls: l.map((c) => { let args = {}; try { args = JSON.parse(c.function.arguments || "{}"); } catch { /* the skill will say what is missing */ } return { id: c.id, tool: c.function.name, args }; }), say, message: { role: "assistant", content: m.content || "", ...(l.length ? { tool_calls: l } : {}) } };
 }
 /** One step of a long job. It waits patiently when the free limit is reached, because jobs run in the background. */
@@ -236,7 +238,7 @@ async function askOllama({ text, lang = "en", memory, recent, data, signal }) {
 export async function think(o) {
   const s = settings(), mayGoOut = !o.private || s.onlineReadsPrivate;
   let note = "";
-  const spare = async () => { if (s.brain === "local" || o.private) return null; for (const b of spares()) try { const r = await askOnline({ ...o, spare: b, memory: { facts: [], old: [] }, recent: o.recent.filter((t) => t.who === "you") }); if (r.say || r.calls.length) return { ...r, via: "spare" }; } catch (e) { if (o.signal.aborted) throw e; } return null; };
+  const spare = async () => { if (s.brain === "local" || o.private) return null; for (const b of spares()) try { const r = await askOnline({ ...o, ...(b.free ? { onText: null } : {}), spare: b, memory: { facts: [], old: [] }, recent: o.recent.filter((t) => t.who === "you") }); if ((r.say && !babble(r.say)) || r.calls.length) return { ...r, say: babble(r.say) ? "" : r.say, via: "spare" }; } catch (e) { if (o.signal.aborted) throw e; if (e.name === "TimeoutError") tiredUntil[b.name] = Date.now() + 120000; } return null; };
   if (s.brain !== "local" && onlineReady() && mayGoOut) {
     try { return { ...(await askOnline(o)), via: "online" }; } catch (e) {
       if (o.signal.aborted) throw e;
@@ -265,7 +267,7 @@ export async function compose(prompt, { priv = false, max = 1800, lang = "", sig
     if (to.how !== "chat") { const a = await ask(to, { messages: [{ role: "system", content: sys }, { role: "user", content: prompt }], max: max + 6000, effort: "low" }, signal).catch(() => null); if (a) { addSpend(a.usd); if (a.message.content) return a.message.content.trim(); } }
     for (const b of [to, to.id && basic()]) if (b && b.how === "chat") for (const m of new Set([b.model, b.small])) { const t = await post(b.url, await getSecret(b.key), m).catch(() => ""); if (t) return t; }
   }
-  if (s.brain !== "local" && !priv) for (const b of spares()) { const t = await post(b.url, await getSecret(b.key), b.model, b).catch(() => ""); if (t) return t; }
+  if (s.brain !== "local" && !priv) for (const b of spares()) { const t = await post(b.url, await getSecret(b.key), b.model, b).catch(() => ""); if (t && !babble(t)) return t; }
   if (!localReady()) return null;
   const { session } = await local(); const job = line.then(async () => { session.setChatHistory([{ type: "system", text: sys }]); return session.prompt(prompt.slice(0, 7000), { maxTokens: 700, signal, budgets: { thoughtTokens: 0 } }); }); line = job.catch(() => {}); return job;
 }
