@@ -117,6 +117,8 @@ export function makeListener({ send, agent, makeCutter, hear, hearHindi, hearQui
     get awake() { return awake; }, get ready() { return !!cutter; }, get talking() { return !!cutter?.talking; },
     set saying(t) { saying = t; }, set teaching(f) { teaching = f; },
     askName() { naming = true; stay(60000); },
+    /** Sent away by a hand sign. */
+    away() { drop(); if (speaking) hushVoice(); if (agent.waiting || agent.thinking) agent.halt(); rest(); },
     stay, rest, hush, drop, reset: () => cutter?.reset(), tick() { if (awake && now() > sleepAt && !speaking && !cutter?.talking && !half && !waiting) rest(); },
     idle: () => queue.then(() => busy),
   };

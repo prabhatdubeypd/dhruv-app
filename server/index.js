@@ -13,6 +13,7 @@ import { addressed, another, titles } from "./manner.js";
 import { last } from "./skills/extra.js";
 import { makeListener } from "./listen.js";
 import { SKILLS } from "./skills/index.js";
+import { refused } from "./apps.js";
 import { rename } from "./name.js";
 import { langOf, inHindi } from "./hindi.js";
 import { due, greeting, callsYou } from "./skills/daily.js";
@@ -66,6 +67,8 @@ server.on("upgrade", (req, sock, head) => {
   wss.handleUpgrade(req, sock, head, (ws) => wss.emit("connection", ws));
 });
 
+/** Hand signs that do something on the laptop. */
+const SIGNS = { up: ["set_volume", { level: "+6" }, "Louder"], down: ["set_volume", { level: "-6" }, "Quieter"], next: ["media", { action: "next" }, "Next"], previous: ["media", { action: "previous" }, "Previous"], photo: ["screenshot", {}, ""], dance: ["dance"] };
 const HELLO = ["I'm here.", "Yes?", "Listening.", "Go ahead."];
 learn(settings().nameHeard);
 let live = null, greet = !!process.env.DHRUV_GREET;
@@ -159,7 +162,9 @@ wss.on("connection", (ws) => {
       else if (m.type === "speaking") { L.speaking = !!m.on; }
       else if (m.type === "teach") { teaching = m.on ? 5 : 0; send({ type: "teach", left: teaching }); }
       else if (m.type === "forgetName") { setSetting("nameHeard", []); learn([]); state(); }
-      else if (m.type === "wake") hello();
+      else if (m.type === "wake") { if (m.by === "hand") { if (L.awake) return; console.log(`${new Date().toLocaleString("en-IN")} opened by a hand sign`); } hello(); }
+      else if (m.type === "rest") { if (now.dancing) await SKILLS.get("dance").run({ on: "false" }); L.away(); }
+      else if (m.type === "sign") { const s = SIGNS[m.what]; if (!s || refused(s[0]) || (guest() && s[0] === "screenshot")) return; L.stay(); const r = await SKILLS.get(s[0]).run(s[0] === "dance" ? { on: String(!now.dancing) } : s[1]); send({ type: "error", text: s[2] || r.say || "" }); }
       else if (m.type === "mic" && !m.on) L.reset();
       else if (m.type === "callMe" && !String(m.name || "").trim()) { setSetting("callMe", ""); state(); }
       else if (m.type === "callMe") { const t = await callMe(String(m.name).trim().slice(0, 80)); if (m.say) line(t); }
@@ -170,7 +175,7 @@ wss.on("connection", (ws) => {
       else if (m.type === "edit" && m.what === "fact" && m.text?.trim()) { run("UPDATE fact SET text=? WHERE id=?", String(m.text).trim(), +m.id); lists(); }
       else if (m.type === "person") { run("INSERT INTO contact(name,phone,email) VALUES(?,?,?) ON CONFLICT(name) DO UPDATE SET phone=excluded.phone,email=excluded.email", String(m.name).trim(), String(m.phone || "").replace(/\D/g, "").replace(/^(\d{10})$/, "91$1"), String(m.email || "").trim()); lists(); }
       else if (m.type === "eraseTalk") { run("DELETE FROM talk"); lists(); }
-      else if (m.type === "setting" && m.key !== "botName") { setSetting(m.key, m.value); state(); if (m.key === "guest") { agent.forgetTalk(); lists(); } if (m.key === "speaker" || m.key === "pace") { hushVoice(); line("This is how I sound now."); } if (m.key === "handSigns" && m.value && !hasPart("hands")) { send({ type: "error", text: "Getting the part that sees hands. 20 MB, once." }); await getPart("hands"); state(); send({ type: "error", text: "" }); } }
+      else if (m.type === "setting" && m.key !== "botName") { setSetting(m.key, m.value); state(); if (m.key === "guest") { agent.forgetTalk(); lists(); } if (m.key === "speaker" || m.key === "pace") { hushVoice(); line("This is how I sound now."); } if (/^hand(?:Signs|Wake)$/.test(m.key) && m.value && !hasPart("hands")) { send({ type: "error", text: "Getting the part that sees hands. 20 MB, once." }); await getPart("hands"); state(); send({ type: "error", text: "" }); } }
       else if (m.type === "secret") { const k = await keepKey(m.name, String(m.value || "")); if (k) k.ok ? line(k.text) : send({ type: "error", text: k.text }); if (m.name === "calendarUrl") forgetCalendar(); state(); }
     } catch (e) { send({ type: "error", text: e.message }); }
   });

@@ -78,6 +78,7 @@ export default function Board({ g, settings }) {
             <Switch name="Cloud brain" sub={s.brain === "local" ? "Off. He thinks and hears on this laptop only" : info.online ? "On. Questions may go to your AI service" : "Allowed, but no key yet"} on={s.brain !== "local"} set={(v) => g.say(v ? "go online" : "go offline")} />
             <Switch name="Eyes" sub="Looks at your screen, only when you ask" on={!s.off.includes("screen")} set={(v) => g.say(`turn ${v ? "on" : "off"} screen access`)} />
             <Switch name="Hands" sub="Camera follows your hands while he is on the screen" on={s.handSigns} set={(v) => set("handSigns", v)} />
+            <Switch name="Hand wake" sub="Fist, then open: he comes. The camera stays on" on={s.handWake} set={(v) => set("handWake", v)} />
             <Switch name="Rhythm" sub="Moves to music" on={s.dance} set={(v) => set("dance", v)} />
             <Switch name="Only my voice" sub={info.knowsVoice ? "Ignores other people and the TV" : "Teach him your voice in Settings first"} off={!info.knowsVoice} on={s.onlyMe} set={(v) => set("onlyMe", v)} />
             <Switch name="Subtitles" sub="Shows his words" on={s.subtitles} set={(v) => set("subtitles", v)} />

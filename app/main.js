@@ -59,7 +59,7 @@ function make() {
 /* ---- the tray ---- */
 function menu() {
   if (!tray) return;
-  tray.setToolTip(mic ? "Dhruv: the mic is on, waiting for his name" : "Dhruv: the mic is off");
+  tray.setToolTip(`Dhruv: the mic is ${mic ? "on, waiting for his name" : "off"}${cam ? ". The camera is on, for hand signs" : ""}`);
   tray.setImage(icon(mic));
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: "Open Dhruv", click: () => look(true) },
@@ -68,6 +68,7 @@ function menu() {
     { label: "Talk to him now", accelerator: "Ctrl+Alt+G", click: () => win.webContents.send("wake") },
     { type: "separator" },
     { label: "Microphone", type: "checkbox", checked: mic, click: () => win.webContents.send("mic", !mic) },
+    ...(cam ? [{ label: "Camera, for hand signs", type: "checkbox", checked: true, click: () => win.webContents.send("noCamera") }] : []),
     { label: "Start with Windows", type: "checkbox", checked: wanted(), click: (i) => { atLogin(i.checked); menu(); } },
     { type: "separator" },
     { label: "Restart Dhruv", click: () => { app.relaunch(); app.quit(); } },
@@ -97,7 +98,7 @@ ipcMain.handle("area", async (e, r) => {
 });
 /* While he looks at a window for the user, he is left out of the picture. On the screen nothing changes. */
 let unseen; ipcMain.handle("unseen", (e, on) => { if (e.sender !== win?.webContents) return; clearTimeout(unseen); win.setContentProtection(on); if (on) unseen = setTimeout(() => win?.setContentProtection(false), 9000); });
-let cam = false; ipcMain.on("camera", (e, on) => { if (e.sender === win?.webContents) cam = !!on; }); // The camera is refused unless hand control is on.
+let cam = false; ipcMain.on("camera", (e, on) => { if (e.sender === win?.webContents) { cam = !!on; menu(); } }); // The camera is refused unless hand control is on.
 ipcMain.on("mic", (e, on) => { mic = !!on; menu(); });
 /* Opened by hand, he shows himself first. Started with Windows, he only listens. */
 let music = false; ipcMain.on("dance", (e, on) => { if (e.sender === win?.webContents) music = !!on; });
@@ -162,6 +163,7 @@ else {
     tray = new Tray(icon(false)); tray.on("click", () => look(true)); menu();
     globalShortcut.register("Control+Alt+G", () => win.webContents.send("wake"));
     globalShortcut.register("Control+Alt+D", () => { look(true); win.webContents.send("type"); });
+    for (const [e, on] of [["lock-screen", true], ["suspend", true], ["unlock-screen", false], ["resume", false]]) powerMonitor.on(e, () => win?.webContents.send("locked", on)); // Nobody is at a locked laptop, so the camera closes.
     powerMonitor.on("resume", () => setTimeout(() => win?.webContents.send("again"), 4000));
     load(); firstTime(); selfTest();
   });

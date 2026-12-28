@@ -32,14 +32,18 @@ export default function App() {
     addEventListener("mousemove", move); return () => { removeEventListener("mousemove", move); give(); };
   }, [full, active, g.send, g.circle]);
   const now = useRef(g); now.current = g;
-  /* The camera follows both hands, only while he is on the screen and only if it was turned on. */
-  const hands = !!g.info?.settings.handSigns && shown && !!g.info?.handsReady, asked = useRef(false); asked.current = !!g.ask;
+  /* The camera follows both hands, only if it was turned on. With "Wake him with your hand" it also looks while he sleeps, a few times a second. */
+  const [locked, setLocked] = useState(false), [eyes, setEyes] = useState(0); useEffect(() => shell?.onLocked(setLocked), []);
+  const signs = !!g.info?.settings.handSigns, handWake = !!g.info?.settings.handWake, hands = !locked && !!g.info?.handsReady && ((signs && shown) || handWake), asked = useRef({}); asked.current = { asking: !!g.ask, up: active, play: signs && shown, handWake };
   useEffect(() => {
     if (!hands) return; let off, gone = false, stayed = 0; shell?.camera(true); g.seen(true);
-    watchHands({ zoom: () => face.current?.zoom || 1, onMove: (m) => { const f = face.current; if (!f) return; if (m.zoom) f.zoomTo(m.zoom); if (m.pull != null) f.pullApart(m.pull); if (m.turn) f.turnBy(...m.turn); if (m.slide) f.slide(...m.slide); if (m.busy && Date.now() - stayed > 2000) { stayed = Date.now(); g.send({ type: "stay" }); } if (m.sign === "stop") g.stop(); else if (m.sign === "dust" || m.sign === "whole") g.setDust(m.sign === "dust"); else if (m.sign === "shape" || m.sign === "colour") { const [k, l] = m.sign === "shape" ? ["shape", ["rings", "globe", "cube", "face", "armour"]] : ["look", ["gold", "blue", "green", "red", "violet", "white"]]; g.send({ type: "setting", key: k, value: l[(l.indexOf(now.current.info.settings[k]) + 1) % l.length] }); } else if (m.sign && asked.current) g.send({ type: "answer", yes: m.sign === "yes" }); } })
-      .then((f) => { if (gone) f(); else off = f; }).catch((e) => { if (!gone) { g.seen(false); g.tell(e.name === "NotAllowedError" ? "Windows is blocking the camera. Allow it in Settings, Privacy, Camera." : "I can't use the camera right now."); } });
-    return () => { gone = true; off?.(); g.seen(false); shell?.camera(false); };
-  }, [hands, g.send, g.stop, g.seen, g.tell, g.setDust]);
+    let retry = 0; const lost = () => { off = null; if (gone) return; g.seen(false); shell?.camera(false); retry = setTimeout(() => setEyes((n) => n + 1), 30000); }; // Another app may be using it. He tries again later.
+    watchHands({ zoom: () => face.current?.zoom || 1, mode: () => asked.current, onLost: lost, onMove: (m) => { if (m.sign === "wake") return asked.current.handWake && g.send({ type: "wake", by: "hand" }); if (m.sign === "sleep") { now.current.setDust(false); now.current.stop(); now.current.closeCard(); now.current.clearNote(); return g.send({ type: "rest" }); }
+      const f = face.current; if (!f || !asked.current.play) return; if (m.zoom) f.zoomTo(m.zoom); if (m.pull != null) f.pullApart(m.pull); if (m.turn) f.turnBy(...m.turn); if (m.slide) f.slide(...m.slide); if (m.busy && Date.now() - stayed > 2000) { stayed = Date.now(); g.send({ type: "stay" }); } if (m.sign === "stop") g.stop(); else if (m.sign === "dust" || m.sign === "whole") g.setDust(m.sign === "dust"); else if (m.sign === "shape" || m.sign === "colour") { const [k, l] = m.sign === "shape" ? ["shape", ["rings", "globe", "cube", "face", "armour"]] : ["look", ["gold", "blue", "green", "red", "violet", "white"]]; g.send({ type: "setting", key: k, value: l[(l.indexOf(now.current.info.settings[k]) + 1) % l.length] }); } else if (m.sign === "yes" || m.sign === "no") { if (asked.current.asking) g.send({ type: "answer", yes: m.sign === "yes" }); } else if (m.sign) g.send({ type: "sign", what: m.sign }); } })
+      .then((f) => { if (gone) f(); else off = f; }).catch((e) => { if (gone) return; lost(); if (!eyes) { g.tell(e.name === "NotAllowedError" ? "Windows is blocking the camera. Allow it in Settings, Privacy, Camera." : "I can't use the camera right now."); } });
+    return () => { gone = true; clearTimeout(retry); off?.(); g.seen(false); shell?.camera(false); };
+  }, [hands, eyes, g.send, g.stop, g.seen, g.tell, g.setDust]);
+  useEffect(() => { if (!hands) setEyes(0); }, [hands]); useEffect(() => shell?.onNoCamera(() => { for (const key of ["handSigns", "handWake"]) g.send({ type: "setting", key, value: false }); }), [g.send]);
   /* He comes back where he was left. In the open window he always starts in the middle. */
   useEffect(() => {
     const f = face.current; if (!f) return; f.state.moved = null; if (!shown) return; const pop = shell && !full; let p = null; if (pop) try { p = JSON.parse(localStorage.getItem("place")); } catch { /* never moved */ }

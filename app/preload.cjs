@@ -5,5 +5,5 @@ contextBridge.exposeInMainWorld("dhruvApp", {
   unseen: (v) => ipcRenderer.invoke("unseen", !!v),
   area: (v) => ipcRenderer.invoke("area", v),
   setup: () => ipcRenderer.invoke("setup"), onSetup: on("setup"), retry: () => ipcRenderer.send("retry"), welcomed: () => ipcRenderer.send("welcomed"),
-  login: (v) => ipcRenderer.invoke("login", v), onFull: on("full"), onWake: on("wake"), onMic: on("mic"), onAgain: on("again"), onType: on("type"), open: () => ipcRenderer.send("open"), dance: (v) => ipcRenderer.send("dance", !!v), update: () => ipcRenderer.invoke("update"), onUpdate: on("update"),
+  login: (v) => ipcRenderer.invoke("login", v), onFull: on("full"), onWake: on("wake"), onMic: on("mic"), onAgain: on("again"), onLocked: on("locked"), onNoCamera: on("noCamera"), onType: on("type"), open: () => ipcRenderer.send("open"), dance: (v) => ipcRenderer.send("dance", !!v), update: () => ipcRenderer.invoke("update"), onUpdate: on("update"),
 });

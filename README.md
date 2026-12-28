@@ -84,7 +84,9 @@ Say "When I say movie time, open YouTube and volume 60". After that, "movie time
 
 ### Play with him
 
-Drag him anywhere on the screen. Scroll to zoom, from tiny to inside his core. Hold the right button and move to turn him, and double-click to pull him apart. Or say "go to the left corner", "get smaller" or "come back to the centre". In Settings, under How he looks, turn on hand control to do it with your hands: both hands apart makes him bigger, pinch and move turns him, an open palm stops him. The camera is used only while he is on the screen, and the picture never leaves your laptop.
+Drag him anywhere on the screen. Scroll to zoom, from tiny to inside his core. Hold the right button and move to turn him, and double-click to pull him apart. Or say "go to the left corner", "get smaller" or "come back to the centre". In Settings, under How he looks, turn on hand control to do it with your hands: both hands apart makes him bigger, pinch and move turns him, an open hand stops him. Swipe for the next or previous song, thumb up or down for the volume, 🤟 to dance, ✌️ with both hands for a screenshot. Open your hand and close it, and he goes to sleep. The camera is used only while he is on the screen, and the picture never leaves your laptop.
+
+To call him by hand too, turn on "Wake him with your hand" there: show a fist, then open it. For this the camera and its light stay on while he waits. It closes when you lock the laptop, and you can turn it off near the clock.
 
 ### Make him dance
 

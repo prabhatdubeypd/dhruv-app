@@ -20,6 +20,6 @@ test("his bodies are whole, and his hand signs are read", async () => {
   const { body, POINTS } = await import("../web/src/bodies.js"), { handPlay } = await import("../web/src/hands.js");
   for (const n of ["rings", "cube", "face", "armour"]) { const b = body(n); assert.equal(b.length, POINTS * 4); assert.ok(b.every((x) => Number.isFinite(x) && Math.abs(x) < 4), n); }
   const p = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.5 })); p[9] = { x: 0.5, y: 0.4 }; p[4] = { x: 0.3, y: 0.5 }; p[8] = { x: 0.7, y: 0.3 }; const read = handPlay(), got = []; let t = 0;
-  for (const [s, ms] of [["Closed_Fist", 600], ["Open_Palm", 900], ["", 200], ["Closed_Fist", 600], ["", 1500], ["Open_Palm", 900], ["", 200], ["Victory", 900], ["Pointing_Up", 900], ["Thumb_Up", 900]]) for (let e = t + ms; t < e; t += 55) { const o = read([p], [s], t, 1); if (o.sign) got.push(o.sign); }
+  for (const [s, ms] of [["Closed_Fist", 600], ["Open_Palm", 900], ["", 200], ["Closed_Fist", 600], ["", 1500], ["Open_Palm", 900], ["", 200], ["Victory", 900], ["Pointing_Up", 900], ["Thumb_Up", 900]]) for (let e = t + ms; t < e; t += 55) { const o = read([p], [s], t, 1, { up: true, asking: s === "Thumb_Up" }); if (o.sign) got.push(o.sign); }
   assert.deepEqual(got, ["dust", "whole", "stop", "shape", "colour", "yes"]);
 });
