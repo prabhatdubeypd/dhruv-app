@@ -31,11 +31,13 @@ export function links(nodes) {
   for (const n of nodes) { if (n.g === "skills" || n.g === "apps") continue; const t = ` ${`${n.text} ${n.sub || ""}`.toLowerCase().replace(/[^\p{L}\p{M}\p{N} ]/gu, " ")} `; for (const x of named) if (x.id !== n.id && t.includes(` ${x.w} `) && out.length < 160) out.push([x.id, n.id]); }
   return out;
 }
-export async function board() {
+/** The dashboard. With `later`, whatever is slow is left out at first, and `later` is called when it has arrived. */
+export async function board(later) {
+  const slow = [], soon = async (p) => { if (!later) return p; const none = {}, v = await Promise.race([p, new Promise((r) => setTimeout(r, 400, none))]); if (v !== none) return v; slow.push(p); return []; };
   const s = settings(), nodes = [], put = (g, key, text, sub, at) => { const id = `${g}:${nodes.length}`; nodes.push({ id, g, text: cut(text), ...(sub ? { sub: cut(sub, 140) } : {}), ...(at ? { can: at } : {}) }); open.set(id, { g, key, text }); };
   open = new Map(); const on = (x) => !s.off.includes(x), none = () => [];
   if (s.guest) return { guest: true, groups: [], nodes: [], links: [], today: [], apps: [], work: [] };
-  const [fl, ap, pr, apps, day] = await Promise.all([on("files") ? recent().catch(none) : [], appList().catch(none), on("projects") ? projects().catch(none) : [], appStates().catch(none), (() => { const a = new Date(); a.setHours(0, 0, 0, 0); return agenda(+a, +a + 2 * 864e5).catch((e) => Object.assign([], { error: e.message })); })()]);
+  const [fl, ap, pr, apps, day] = await Promise.all([on("files") ? recent().catch(none) : [], appList().catch(none), on("projects") ? projects().catch(none) : [], appStates().catch(none), (() => { const a = new Date(); a.setHours(0, 0, 0, 0); return agenda(+a, +a + 2 * 864e5).catch((e) => Object.assign([], { error: e.message })); })()].map(soon)); if (slow.length) Promise.all(slow).then(later, () => {});
   for (const f of all("SELECT text FROM fact ORDER BY id DESC LIMIT 60")) put("memory", "", f.text);
   for (const c of all("SELECT name,phone,email FROM contact ORDER BY name LIMIT 60")) put("people", c.name, c.name, [c.phone && "WhatsApp", c.email].filter(Boolean).join(", "), "Write a message");
   for (const i of all("SELECT kind,text,due FROM item WHERE done=0 ORDER BY COALESCE(due,at) LIMIT 60")) { let t = i.text; if (i.kind === "later") try { t = JSON.parse(t).do; } catch { /* shown as it is */ } put("plans", "", t, [{ later: "Planned", event: "Calendar", todo: "To do", note: "Note", reminder: "Reminder", timer: "Timer" }[i.kind], i.due && new Date(i.due).toLocaleString("en-IN", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })].filter(Boolean).join(", ")); }

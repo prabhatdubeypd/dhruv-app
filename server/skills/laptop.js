@@ -39,13 +39,14 @@ export async function windows() {
 }
 export const front = async (id) => (await win("[GWin]::Front($a.id)", { id }))[0];
 
-let apps = null, at = 0;
-export async function appList() {
-  if (!apps || Date.now() - at > 600000) { apps = await ps("Get-StartApps | ForEach-Object { [pscustomobject]@{ name=$_.Name; id=$_.AppID } }", {}, 30000); at = Date.now(); }
-  return apps;
+let apps = null, at = 0, asking = null;
+/** Windows takes seconds to list the apps, so the last list is used at once and a new one is fetched behind it. */
+export async function appList(fresh = false) {
+  if (!apps || fresh || Date.now() - at > 600000) asking ??= ps("Get-StartApps | ForEach-Object { [pscustomobject]@{ name=$_.Name; id=$_.AppID } }", {}, 30000).then((l) => { apps = l; at = Date.now(); return l; }).finally(() => { asking = null; });
+  if (!apps || fresh) return asking; asking?.catch(() => {}); return apps;
 }
 const ALIAS = { "vs code": "Visual Studio Code", vscode: "Visual Studio Code", code: "Visual Studio Code", chrome: "Google Chrome", kron: "Google Chrome", karon: "Google Chrome", edge: "Microsoft Edge", explorer: "File Explorer", files: "File Explorer", "file manager": "File Explorer", calc: "Calculator" };
-export async function findApp(name) { const k = best(name, Object.keys(ALIAS), (x) => x, 0.78), n = k ? ALIAS[k] : name; return best(n, await appList(), (x) => x.name, 0.72); }
+export async function findApp(name) { const k = best(name, Object.keys(ALIAS), (x) => x, 0.78), n = k ? ALIAS[k] : name; const found = best(n, await appList(), (x) => x.name, 0.72); return found || Date.now() - at < 60000 ? found : best(n, await appList(true).catch(() => []), (x) => x.name, 0.72); } // Perhaps it was installed just now.
 export async function openApp(name) {
   const a = await findApp(name);
   if (!a) return null;

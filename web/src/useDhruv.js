@@ -69,8 +69,8 @@ export function useDhruv() {
     let dead = false, timer;
     const open = () => {
       const w = new WebSocket(`ws://${location.host}/?key=${KEY}`); w.binaryType = "arraybuffer"; ws.current = w;
-      w.onopen = () => up({ on: true, note: "" });
-      w.onclose = (e) => { if (dead) return; quiet(); up((o) => ({ on: false, awake: false, dancing: false, ask: null, lights: {}, note: o.moved ? o.note : "Dhruv isn't running. Start him again from the desktop." })); if (!w.moved && e) timer = setTimeout(() => (location.protocol === "http:" ? fetch("/").then((r) => r.ok && location.reload()).catch(open) : open()), 2500); };
+      w.onopen = () => up({ on: true, note: "", moved: false });
+      w.onclose = (e) => { if (dead || ws.current !== w) return; quiet(); up((o) => ({ on: false, awake: false, dancing: false, ask: null, lights: {}, note: o.moved ? o.note : "Dhruv isn't running. Start him again from the desktop." })); if (w.moved) { if (shell) timer = setTimeout(take, 2000); } else if (e) timer = setTimeout(() => (location.protocol === "http:" ? fetch("/", { signal: AbortSignal.timeout(4000) }).then((r) => r.ok && location.reload()).catch(open) : open()), 2500); };
       w.onmessage = ({ data }) => {
         if (data instanceof ArrayBuffer) return play(data);
         const m = JSON.parse(data);
@@ -107,8 +107,10 @@ export function useDhruv() {
         else if (m.type === "error") { up({ note: m.text }); }
       };
     };
-    open();
-    return () => { dead = true; clearTimeout(timer); ws.current?.close(); };
+    /* Another window took the line. His own app always takes it back; a browser page does when you come back to it. Without this he stayed Offline until a restart. */
+    const take = () => { if (dead || ws.current?.readyState < 2) return; clearTimeout(timer); open(); };
+    addEventListener("focus", take); open();
+    return () => { dead = true; removeEventListener("focus", take); clearTimeout(timer); ws.current?.close(); };
   }, [audio, chime, micOff, micOn, play, quiet, speaking, up]);
   useEffect(() => { let was; try { was = localStorage.getItem("mic"); } catch { /* first visit */ } if (s.on && was && !mic.current?.now) navigator.permissions?.query({ name: "microphone" }).then((p) => p.state === "granted" && micOn()).catch(() => {}); }, [s.on, micOn]);
   /* In the background app: listen from the start, and obey the tray. */

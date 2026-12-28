@@ -27,7 +27,7 @@ import { hasPart, getPart } from "./parts.js";
 import { isMe, known, learnVoice, forgetVoice, print } from "./voiceprint.js";
 import { fixed, sensible, learnFix, difference } from "./skills/mind.js";
 import { quietNow, typeOut } from "./skills/desk.js";
-import { windows } from "./skills/laptop.js";
+import { windows, appList } from "./skills/laptop.js";
 import { myFolder } from "./skills/life.js";
 import { phantom } from "./intents.js";
 import { score } from "./match.js";
@@ -64,7 +64,7 @@ const wss = new WebSocketServer({ noServer: true, maxPayload: 24 << 20 });
 server.on("upgrade", (req, sock, head) => {
   const u = new URL(req.url, "http://x");
   if (!HOSTS.has(req.headers.host) || !ORIGINS.has(req.headers.origin) || !good(u.searchParams.get("key"))) return sock.destroy();
-  wss.handleUpgrade(req, sock, head, (ws) => wss.emit("connection", ws));
+  wss.handleUpgrade(req, sock, head, (ws) => wss.emit("connection", ws, req));
 });
 
 /** Hand signs that do something on the laptop. */
@@ -72,7 +72,9 @@ const SIGNS = { up: ["set_volume", { level: "+6" }, "Louder"], down: ["set_volum
 const HELLO = ["I'm here.", "Yes?", "Listening.", "Go ahead."];
 learn(settings().nameHeard);
 let live = null, greet = !!process.env.DHRUV_GREET;
-wss.on("connection", (ws) => {
+wss.on("connection", (ws, req) => {
+  const from = /Electron/.test(req?.headers["user-agent"] || "") ? "his app" : "a browser page", stamp = () => new Date().toLocaleString("en-IN"); if (live) console.log(`${stamp()} ${from} took over the window's line`);
+  ws.on("error", (e) => console.error("line:", e.message)); ws.on("close", (code) => console.log(`${stamp()} the line to ${from} closed (${code})`));
   if (live) { live.send(JSON.stringify({ type: "moved" })); live.close(); }
   live = ws;
   const send = (m) => ws.readyState === 1 && ws.send(JSON.stringify(m));
@@ -140,7 +142,7 @@ wss.on("connection", (ws) => {
       const m = JSON.parse(d.toString());
       if (guest() && (/^(?:erase|edit|person|eraseTalk|secret|callMe|rename|teach|backup|restore|fix)$/.test(m.type) || (m.type === "setting" && m.key !== "guest"))) return send({ type: "error", text: "Guest mode is on. Turn it off first." });
       if (m.type === "stay") L.stay();
-      else if (m.type === "board") { send({ type: "board", ...(await board()) }); unsaved().then((l) => send({ type: "unsaved", list: l }), () => {}); }
+      else if (m.type === "board") { const show = (b) => send({ type: "board", ...b }); show(await board(() => board().then(show, () => {}))); unsaved().then((l) => send({ type: "unsaved", list: l }), () => {}); }
       else if (m.type === "openPoint") send({ type: "error", text: await openPoint(String(m.id)) });
       else if (m.type === "circled") {
         L.stay(60000); send({ type: "light", what: "screen", on: true }); const p = await takePiece(m.area).finally(() => { send({ type: "light", what: "screen", on: false }); send({ type: "captured" }); }); if (!p) { line("That part was too small. Draw a bigger circle."); }
@@ -220,6 +222,6 @@ server.listen(PORT, "127.0.0.1", async () => {
   if (voiceReady()) for (const n of titles().slice(0, 2)) for (const t of HELLO) await speak(`${t.slice(0, -1)}, ${/^(?:sir|madam|boss)$/i.test(n) ? n.toLowerCase() : n}${t.at(-1)}`, false).catch(() => {});
   if (!earsOnline() && earsReady()) await warmEars();
   if (!onlineReady()) await Promise.resolve(warm()).catch((e) => console.error("laptop AI:", e.message));
-  console.log("Ready.");
+  appList().catch(() => {}); console.log("Ready.");
 });
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => { psStop(); process.exit(0); });

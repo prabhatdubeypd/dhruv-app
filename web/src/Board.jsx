@@ -50,11 +50,11 @@ export function Apps({ list, send }) { return <div className="apps">{list.map((a
 const SHAPES = [["rings", "Rings"], ["globe", "Globe"], ["cube", "Cube"], ["face", "Face"], ["armour", "Armour"], ["light", "Light"]];
 export default function Board({ g, settings }) {
   const { board: d, info, send } = g, s = info.settings, [only, setOnly] = useState(""), [q, setQ] = useState(""), [picked, setPicked] = useState(null), [side, setSide] = useState("day"), set = (key, value) => send({ type: "setting", key, value });
-  useEffect(() => { send({ type: "board" }); const t = setInterval(() => document.hidden || send({ type: "board" }), 12e4); return () => clearInterval(t); }, [send, info.settings.off, info.settings.guest, info.settings.sites]);
+  useEffect(() => { if (!g.on) return; send({ type: "board" }); const t = setInterval(() => document.hidden || send({ type: "board" }), 12e4); return () => clearInterval(t); }, [send, g.on, info.settings.off, info.settings.guest, info.settings.sites]);
   /* The map is drawn again only when something in it changed, so it doesn't jump. */
   const kept = useRef(null), key = d && JSON.stringify([d.nodes, d.links]); if (d && kept.current?.key !== key) kept.current = { key, data: { groups: d.groups, nodes: d.nodes, links: d.links } }; const data = kept.current?.data;
   const word = q.trim().toLowerCase(), hits = useMemo(() => (word && data ? new Set(data.nodes.filter((n) => `${n.text} ${n.sub || ""}`.toLowerCase().includes(word)).map((n) => n.id)) : null), [word, data]);
-  if (!d) return <section className="board wait"><p className="lead">Looking at everything…</p></section>;
+  if (!d) return <section className="board wait"><p className="lead">{g.on ? "Looking at everything…" : "Connecting to him again…"}</p></section>;
   if (d.guest) return <section className="board wait"><p className="lead">Guest mode is on, so the dashboard is hidden.</p></section>;
   const n = data.nodes.find((x) => x.id === picked), list = hits || only ? data.nodes.filter((x) => (!only || x.g === only) && (!hits || hits.has(x.id))).slice(0, 80) : null, today = d.today.filter((e) => same(e.at, Date.now()) || (e.day && e.at <= Date.now())), next = d.today.filter((e) => !today.includes(e)), online = s.brain !== "local" && info.online;
   return (
