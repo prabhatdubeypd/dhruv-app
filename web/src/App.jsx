@@ -16,35 +16,42 @@ export default function App() {
   const g = useDhruv(), canvas = useRef(null), stage = useRef(null), face = useRef(null), box = useRef(null);
   const [text, setText] = useState(""), [tab, setTab] = useState(null), [mini, setMini] = useState(false), [no3d, setNo3d] = useState(false), [full, setFull] = useState(!shell), [hint, setHint] = useState(!!shell);
   const active = g.awake || g.dancing || !!g.tape || g.speaking || g.mode === "thinking" || !!g.ask || (!!shell && (!!g.note || (hint && g.mic))), shown = full || active;
-  const { level, bars } = g, [hello, setHello] = useState(false);
+  const { level, bars, sound } = g, [hello, setHello] = useState(false);
   useEffect(() => { shell?.setup().then((s) => setHello(!!s.welcome)); }, []);
-  useEffect(() => { try { face.current = makeFace(canvas.current, { play: true }); Object.assign(face.current.state, { level, bars }); } catch { setNo3d(true); } return () => face.current?.stop(); }, [level, bars]);
+  useEffect(() => { try { face.current = makeFace(canvas.current, { play: true }); Object.assign(face.current.state, { level, bars, sound }); } catch { setNo3d(true); } return () => face.current?.stop(); }, [level, bars, sound]);
   useEffect(() => { if (face.current) Object.assign(face.current.state, { awake: g.awake || g.speaking || g.dancing, mode: g.mode === "thinking" ? "thinking" : g.awake && !g.speaking ? "listening" : "idle" }); }, [g.awake, g.speaking, g.dancing, g.mode]);
   const { look, shape } = g.info?.settings || {};
-  useEffect(() => { if (face.current) Object.assign(face.current.state, { color: look || "gold", shape: shape || "rings", clear: !!shell && !full }); }, [look, shape, full, level]);
+  useEffect(() => { if (face.current) Object.assign(face.current.state, { color: look || "gold", shape: shape || "rings", clear: !!shell && !full, tall: shell && !full ? 520 : 0 }); face.current?.fit(); }, [look, shape, full, level]);
   /* Over his body, the pop-up takes the mouse after a short rest, so he can be turned and zoomed. Elsewhere, clicks go to whatever is behind him. */
   useEffect(() => {
     if (!shell || full || !active) return; let mine = false, t = 0; const give = () => { clearTimeout(t); t = 0; if (mine) { mine = false; shell.mouse(false); } };
-    const move = (e) => { if (e.target.closest?.(".ask")) { clearTimeout(t); t = 0; mine = false; return; } const over = Math.hypot(e.clientX - innerWidth / 2, e.clientY - innerHeight / 2) < 190; if (over && !mine && !t) t = setTimeout(() => { t = 0; mine = true; shell.mouse(true); }, 350); else if (!over && !face.current?.held) give(); else if (mine && face.current?.held) g.send({ type: "stay" }); };
+    const move = (e) => { if (e.target.closest?.(".ask")) { clearTimeout(t); t = 0; mine = false; return; } const p = face.current?.spot || { x: innerWidth / 2, y: innerHeight / 2, r: 190 }, over = Math.hypot(e.clientX - p.x, e.clientY - p.y) < Math.max(50, Math.min(p.r, innerHeight * 0.36)); // Even when he is huge, the edges of the screen stay free for other clicks.
+      if (over && !mine && !t) t = setTimeout(() => { t = 0; mine = true; shell.mouse(true); }, 350); else if (!over && !face.current?.held) give(); else if (mine && face.current?.held) g.send({ type: "stay" }); };
     addEventListener("mousemove", move); return () => { removeEventListener("mousemove", move); give(); };
   }, [full, active, g.send]);
   /* The camera follows both hands, only while he is on the screen and only if it was turned on. */
   const hands = !!g.info?.settings.handSigns && shown && !!g.info?.handsReady, asked = useRef(false); asked.current = !!g.ask;
   useEffect(() => {
     if (!hands) return; let off, gone = false, stayed = 0; shell?.camera(true); g.seen(true);
-    watchHands({ zoom: () => face.current?.zoom || 1, onMove: (m) => { const f = face.current; if (!f) return; if (m.zoom) f.zoomTo(m.zoom); if (m.pull != null) f.pullApart(m.pull); if (m.turn) f.turnBy(...m.turn); if (m.busy && Date.now() - stayed > 2000) { stayed = Date.now(); g.send({ type: "stay" }); } if (m.sign === "stop") g.stop(); else if (m.sign && asked.current) g.send({ type: "answer", yes: m.sign === "yes" }); } })
+    watchHands({ zoom: () => face.current?.zoom || 1, onMove: (m) => { const f = face.current; if (!f) return; if (m.zoom) f.zoomTo(m.zoom); if (m.pull != null) f.pullApart(m.pull); if (m.turn) f.turnBy(...m.turn); if (m.slide) f.slide(...m.slide); if (m.busy && Date.now() - stayed > 2000) { stayed = Date.now(); g.send({ type: "stay" }); } if (m.sign === "stop") g.stop(); else if (m.sign && asked.current) g.send({ type: "answer", yes: m.sign === "yes" }); } })
       .then((f) => { if (gone) f(); else off = f; }).catch((e) => { if (!gone) { g.seen(false); g.tell(e.name === "NotAllowedError" ? "Windows is blocking the camera. Allow it in Settings, Privacy, Camera." : "I can't use the camera right now."); } });
     return () => { gone = true; off?.(); g.seen(false); shell?.camera(false); };
   }, [hands, g.send, g.stop, g.seen, g.tell]);
-  useEffect(() => { if (!shown) face.current?.reset(); }, [shown]);
+  /* He comes back where he was left. In the open window he always starts in the middle. */
+  useEffect(() => {
+    const f = face.current; if (!f) return; f.state.moved = null; if (!shown) return; const pop = shell && !full; let p = null; if (pop) try { p = JSON.parse(localStorage.getItem("place")); } catch { /* never moved */ }
+    f.reset(); f.goTo({ x: 0, y: 0, size: 1, ...(p ? { ...p, size: Math.min(2.2, Math.max(0.3, p.size)) } : {}) }, true); if (pop) f.state.moved = () => { try { localStorage.setItem("place", JSON.stringify(f.place)); } catch { /* only for now, then */ } };
+    return () => { f.state.moved = null; };
+  }, [shown, full, level]);
+  useEffect(() => { const f = face.current, p = g.place; if (!f || !p) return; const z = f.place.size, X = { left: -0.33, right: 0.33 }[p.x] ?? 0, Y = { top: -0.27, bottom: 0.24 }[p.y] ?? 0; f.goTo({ ...(p.move ? { x: X, y: Y } : {}), size: { bigger: z * 1.7, smaller: z / 1.7, normal: 1, inside: 9, tiny: 0.3 }[p.size] }); f.state.moved?.(); }, [g.place]);
   const now = useRef(g); now.current = g;
   /* He moves to the laptop's music, if that was turned on and he is on the screen. */
   const dance = g.dancing || (!!g.info?.settings.dance && shown);
   useEffect(() => { if (face.current) face.current.state.dance = g.dancing; }, [g.dancing, level]);
-  useEffect(() => { if (!dance) return; let m, gone = false; shell?.dance(true); musicBeat().then((x) => { if (gone) return x.stop(); m = x; if (face.current) face.current.state.beat = x.beat; }).catch(() => {});
+  useEffect(() => { if (!dance) return; let m, gone = false; shell?.dance(true); musicBeat().then((x) => { if (gone) return x.stop(); m = x; if (face.current) face.current.state.tune = x.sound; }).catch(() => {});
     /* When the sound ends, so does the dance. A song may need a moment to start, and there are short gaps between songs. */
     let had = 0, hush = 0; const ear = setInterval(() => { if (!m || !now.current.dancing) { had = hush = 0; return; } if (now.current.speaking) return; if (m.loud()) { had++; hush = 0; } else if (++hush >= (had > 4 ? 12 : 60)) { had = hush = 0; now.current.send({ type: "danceOff" }); } }, 500);
-    return () => { clearInterval(ear); gone = true; if (face.current) face.current.state.beat = () => 0; m?.stop(); shell?.dance(false); }; }, [dance]);
+    return () => { clearInterval(ear); gone = true; if (face.current) face.current.state.tune = null; m?.stop(); shell?.dance(false); }; }, [dance]);
   useEffect(() => { if (g.tab) { setTab(g.tab.name); shell?.open(); g.send({ type: "lists" }); } }, [g.tab, g.send]);
   useEffect(() => shell?.onType(() => setTimeout(() => box.current?.focus(), 80)), []);
   const { stop } = g;

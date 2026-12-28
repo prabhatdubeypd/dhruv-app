@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { openMic, micNow, oneMic, passOver, forgive, pickMic } from "./mic.js";
+import { listenTo } from "./rhythm.js";
 import { playSound, stopSound, lowerSound } from "./sounds.js";
 
 export const shell = window.dhruvApp;
 const KEY = document.querySelector('meta[name="dhruv-key"]').content;
 /** The line to Dhruv on this laptop: words, microphone and voice. */
 export function useDhruv() {
-  const [s, set] = useState({ on: false, awake: false, mode: "idle", said: "", heard: "", ask: null, info: null, lists: null, mic: false, speaking: false, lights: {}, note: "", typed: false, tape: "", health: null, tab: null, dancing: false, forced: false });
+  const [s, set] = useState({ on: false, awake: false, mode: "idle", said: "", heard: "", ask: null, info: null, lists: null, mic: false, speaking: false, lights: {}, note: "", typed: false, tape: "", health: null, tab: null, place: null, dancing: false, forced: false });
   const up = useCallback((x) => set((o) => ({ ...o, ...(typeof x === "function" ? x(o) : x) })), []);
   const ws = useRef(null), mic = useRef(null), out = useRef(null);
   const send = useCallback((m) => { if (ws.current?.readyState === 1) ws.current.send(m instanceof ArrayBuffer ? m : JSON.stringify(m)); }, []);
@@ -36,6 +37,7 @@ export function useDhruv() {
   const level = useCallback(() => { const o = out.current; if (!o || !o.live.size) return 0; o.a.getByteTimeDomainData(o.buf); let m = 0; for (const v of o.buf) m += ((v - 128) / 128) ** 2; return Math.min(1, Math.sqrt(m / o.buf.length) * 5.5); }, []);
 
   /** How loud each part of his voice is, low to high, for the way he moves. */
+  const sound = useCallback(() => { const o = out.current; if (!o) return null; if (!o.hear) { o.b = o.c.createAnalyser(); o.a.connect(o.b); o.hear = listenTo(o.b); } return o.hear(); }, []);
   const bars = useCallback(() => { const o = out.current; if (!o || !o.live.size) return null; o.freq ??= new Uint8Array(o.a.frequencyBinCount); o.a.getByteFrequencyData(o.freq); return Array.from({ length: 32 }, (_, i) => { const at = 1 + i * 1.6, v = (o.freq[Math.floor(at)] + o.freq[Math.ceil(at)]) / 510; return Math.max(0, Math.min(1, (v - 0.32) * 1.9)); }); }, []);
 
   /** A soft rising note, so you know he heard you before he speaks. */
@@ -76,6 +78,7 @@ export function useDhruv() {
         else if (m.type === "awake") { if (m.on) chime(); lowerSound(m.on); up({ awake: m.on, ...(m.on ? {} : { heard: "", said: "", mode: "idle" }) }); }
         else if (m.type === "teach") up({ teach: m });
         else if (m.type === "health") up({ health: m.list });
+        else if (m.type === "place") up({ place: m });
         else if (m.type === "dance") up({ dancing: m.on });
         else if (m.type === "tape") up({ tape: m.on });
         else if (m.type === "quietly") up({ forced: true }); // Quiet hours: he shows his words instead.
@@ -112,5 +115,5 @@ export function useDhruv() {
   const say = useCallback((text) => { audio().c.resume(); up({ heard: text, said: "", note: "", typed: true }); send({ type: "text", text }); }, [audio, send, up]);
   const stop = useCallback(() => { quiet(); send({ type: "stop" }); up({ ask: null, mode: "idle" }); }, [quiet, send, up]);
   const fix = useCallback((was, now) => { up({ heard: now, said: "", typed: true }); send({ type: "fix", was, now }); }, [send, up]);
-  return { ...s, fix, send, say, stop, micOn, micOff, level, bars, clearNote, tell, seen };
+  return { ...s, fix, send, say, stop, micOn, micOff, level, bars, sound, clearNote, tell, seen };
 }

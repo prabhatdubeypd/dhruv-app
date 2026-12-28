@@ -1,4 +1,5 @@
 import { makeFace } from "../web/src/holo.js";
+import { listenTo } from "../web/src/rhythm.js";
 
 const $ = (q) => document.querySelector(q), $$ = (q) => [...document.querySelectorAll(q)];
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches, phone = matchMedia("(max-width: 820px)");
@@ -54,7 +55,7 @@ const mode = (m) => { if (face) face.state.mode = m; document.body.dataset.mode 
 const tell = (text, hi) => { what.lang = hi ? "hi" : "en"; what.textContent = text; what.classList.remove("in"); void what.offsetWidth; what.classList.add("in"); };
 function voice(name, mine) {
   clip?.pause(); clip = new Audio(`./voice/${name}.mp3`);
-  try { audio ||= new AudioContext(); audio.resume(); probe = audio.createAnalyser(); probe.fftSize = 512; audio.createMediaElementSource(clip).connect(probe).connect(audio.destination); } catch { probe = null; }
+  try { audio ||= new AudioContext(); audio.resume(); probe = audio.createAnalyser(); probe.fftSize = 512; const own = audio.createAnalyser(); probe.connect(own); if (face) face.state.sound = listenTo(own); audio.createMediaElementSource(clip).connect(probe).connect(audio.destination); } catch { probe = null; }
   const data = new Uint8Array(512); let on = true;
   const hear = () => { if (!on || mine !== turnNo) { if (mine === turnNo) loud = 0; return; } if (probe) { probe.getByteTimeDomainData(data); let m = 0; for (const x of data) m = Math.max(m, Math.abs(x - 128)); loud += (Math.min(0.75, m / 95) - loud) * 0.4; } requestAnimationFrame(hear); };
   clip.onended = clip.onerror = () => { on = false; }; clip.play().then(hear, () => { on = false; });

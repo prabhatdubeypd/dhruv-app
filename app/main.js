@@ -35,7 +35,7 @@ async function load() {
 
 /* ---- the hologram ---- */
 /* In the exact middle of the screen he is being used on. */
-const popup = () => { const a = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).bounds, w = Math.min(900, a.width), h = Math.min(640, a.height); return { x: Math.round(a.x + (a.width - w) / 2), y: Math.round(a.y + (a.height - h) / 2), width: w, height: h }; };
+const popup = () => { const a = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea; return { x: a.x, y: a.y, width: a.width, height: a.height - 1 }; }; // The whole screen is his to move in. One line less, so Windows doesn't take it for a full-screen game.
 const large = () => { const a = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea, w = Math.min(1120, a.width - 60), h = Math.min(740, a.height - 60); return { x: Math.round(a.x + (a.width - w) / 2), y: Math.round(a.y + (a.height - h) / 2), width: w, height: h }; };
 function look(on, settings) {
   full = on; clearTimeout(hideTimer);

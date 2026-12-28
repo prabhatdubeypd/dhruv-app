@@ -1,3 +1,4 @@
+import { listenTo } from "./rhythm.js";
 /* Sounds to relax or sleep with, made on the spot. Nothing is downloaded. */
 const SEC = 9;
 function noise(c, kind) {
@@ -27,10 +28,12 @@ export function playSound(c, kind, minutes) {
 export const lowerSound = (on) => now?.g.gain.setTargetAtTime(on ? 0.1 : 0.4, now.c.currentTime, 0.2);
 export const soundOn = () => !!now;
 
-/** How strongly the laptop's own music beats right now, 0 to 1. Only the loudness is used. */
+/** The laptop's own sound, taken apart for his moves. Nothing is kept or sent. */
 export async function musicBeat() {
   const s = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true }); s.getVideoTracks().forEach((t) => t.stop());
   if (!s.getAudioTracks().length) { s.getTracks().forEach((t) => t.stop()); throw new Error("no sound"); }
-  const c = new AudioContext(), a = c.createAnalyser(); a.fftSize = 512; a.smoothingTimeConstant = 0.5; c.createMediaStreamSource(new MediaStream(s.getAudioTracks())).connect(a); const b = new Uint8Array(a.frequencyBinCount); let avg = 0;
-  return { loud() { a.getByteFrequencyData(b); let x = 0; for (const v of b) if (v > x) x = v; return x > 24; }, beat() { a.getByteFrequencyData(b); let x = 0; for (let i = 0; i < 6; i++) x += b[i]; x /= 1530; avg += (x - avg) * 0.05; return Math.max(0, Math.min(1, (x - avg) * 3 + x * 0.25)); }, stop() { s.getTracks().forEach((t) => t.stop()); c.close(); } };
+  const c = new AudioContext(), a = c.createAnalyser(), late = c.createDelay(1), sound = listenTo(a); c.createMediaStreamSource(new MediaStream(s.getAudioTracks())).connect(late).connect(a);
+  // Bluetooth earphones play about a fifth of a second late, so he waits that long too.
+  const outs = await navigator.mediaDevices.enumerateDevices().catch(() => []); if (/bluetooth|airpods|airdopes|buds|hands-?free/i.test(outs.find((d) => d.kind === "audiooutput" && d.deviceId === "default")?.label || "")) late.delayTime.value = 0.18;
+  return { sound, loud() { let x = 0; for (const v of sound().f) if (v > x) x = v; return x > 24; }, stop() { s.getTracks().forEach((t) => t.stop()); c.close(); } };
 }

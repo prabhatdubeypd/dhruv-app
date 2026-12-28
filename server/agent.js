@@ -10,7 +10,7 @@ import { addressed, another, hmm } from "./manner.js";
 import { last, routine as findRoutine } from "./skills/extra.js";
 
 /* What a guest may use: nothing that shows messages, files, plans or memory. */
-const GUEST = /^(?:small_talk|OPEN|open_site|web_search|play|play_result|search_here|media|set_volume|get_volume|mute|set_brightness|time|world_clock|weather|news|sum|convert|chance|timer|stopwatch|cricket|word_of_day|relax|game|practice|look_up|look_change|dance|talk_style|subtitles|say_again|video|show_desktop|battery|lock_laptop|guest_mode|internet_check|hands|health)$/;
+const GUEST = /^(?:small_talk|OPEN|open_site|web_search|play|play_result|search_here|media|set_volume|get_volume|mute|set_brightness|time|world_clock|weather|news|sum|convert|chance|timer|stopwatch|cricket|word_of_day|relax|game|practice|look_up|look_change|dance|place|talk_style|subtitles|say_again|video|show_desktop|battery|lock_laptop|guest_mode|internet_check|hands|health)$/;
 const ALWAYS = /^(?:game|practice|set_volume|mute|talk_style|subtitles|say_again|guest_mode|dance)$/, ANSWERS = /^(?:small_talk|sum|time|cricket|relax|look_change|shopping|correct|birthday_add|dates|date_add|idea|draft|video|habit|class_add|spend|spending|source|OPEN|web_search|remember|personality)$/;
 const SOURCE = { look_up: "the web, just now", weather: "Open-Meteo, a weather service", news: "Google News", cricket: "Cricinfo", read_file: "your own file", read_page: "that web page", email_read: "your email", email_check: "your email", convert: "today's exchange rates", site_check: "the website itself", past_talk: "our old talks", what_you_know: "what you told me" };
 /** One Dhruv. `send` tells the screen what is happening. */

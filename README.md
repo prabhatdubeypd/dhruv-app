@@ -58,7 +58,7 @@ Say "When I say movie time, open YouTube and volume 60". After that, "movie time
 
 ### Play with him
 
-Drag him with the mouse to turn him, scroll to zoom, and double-click to pull him apart. In Settings, under How he looks, turn on hand control to do it with your hands: both hands apart makes him bigger, pinch and move turns him, an open palm stops him. The camera is used only while he is on the screen, and the picture never leaves your laptop.
+Drag him anywhere on the screen. Scroll to zoom, from tiny to inside his core. Hold the right button and move to turn him, and double-click to pull him apart. Or say "go to the left corner", "get smaller" or "come back to the centre". In Settings, under How he looks, turn on hand control to do it with your hands: both hands apart makes him bigger, pinch and move turns him, an open palm stops him. The camera is used only while he is on the screen, and the picture never leaves your laptop.
 
 ### Make him dance
 

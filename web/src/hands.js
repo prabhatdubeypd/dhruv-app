@@ -6,8 +6,8 @@ export function handPlay() {
   return (hands, signs, now, zoom) => {
     const out = {}, h = hands.map((p) => { const size = far(p[0], p[9]) || 0.01; return { x: 1 - p[9].x, y: p[9].y, size, pinch: far(p[4], p[8]) / size < 0.42 }; });
     if (h.length === 2) {
-      drag = null; const d = Math.max(0.03, Math.hypot(h[0].x - h[1].x, (h[0].y - h[1].y) * 0.75)); base ??= { d, zoom }; wide += (d - wide) * 0.5;
-      out.zoom = clamp(base.zoom * (d / base.d), 0.45, 2.6); out.pull = clamp((wide - 0.55) / 0.25, 0, 1);
+      drag = null; const d = Math.max(0.03, Math.hypot(h[0].x - h[1].x, (h[0].y - h[1].y) * 0.75)); const mid = { x: (h[0].x + h[1].x) / 2, y: (h[0].y + h[1].y) / 2 }; if (base) out.slide = [(mid.x - base.mid.x) * 1.2, (mid.y - base.mid.y) * 1.2]; base ??= { d, zoom }; base.mid = mid; wide += (d - wide) * 0.5;
+      out.zoom = clamp(base.zoom * (d / base.d), 0.12, 14); out.pull = clamp((wide - 0.55) / 0.25, 0, 1);
     } else {
       base = null; wide = 0;
       if (h.length === 1 && h[0].pinch) { if (drag) out.turn = [(h[0].x - drag.x) * 5, (h[0].y - drag.y) * 4]; drag = h[0]; } else drag = null;
