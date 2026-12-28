@@ -2,7 +2,7 @@ name: Put the website online
 on:
   push:
     branches: [main]
-    paths: [site/**, web/src/holo.js, package-lock.json, .github/workflows/site.yml]
+    paths: [site/**, web/src/holo.js, web/src/bodies.js, web/src/rhythm.js, package-lock.json, .github/workflows/site.yml]
   workflow_dispatch:
 permissions:
   contents: read
