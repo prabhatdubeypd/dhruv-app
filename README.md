@@ -36,6 +36,20 @@ Simple commands need nothing more. Longer jobs, live facts and sharper hearing n
 2. Right-click Dhruv near the clock and press Settings.
 3. Under Smart brain, paste it in “Groq key, free” and press Save. You set a monthly limit there.
 
+### All the free keys, and the paid ones
+
+Add as many as you like. When one has run out, he uses the next. All of them go in Settings, under Smart brain.
+
+| Key | Cost | Good for | Make it at |
+|---|---|---|---|
+| Groq | Free, about 100 questions a day on each model | Fast answers, exact hearing, live facts. Start here | [console.groq.com/keys](https://console.groq.com/keys) |
+| OpenRouter | Free, 50 questions a day, no card | Strong open models: GLM, Gemma, Nemotron | [openrouter.ai/keys](https://openrouter.ai/keys) |
+| Google Gemini | Free plan | Last spare, and hearing when Groq's has run out | [aistudio.google.com/api-keys](https://aistudio.google.com/api-keys) |
+| Claude | Paid by use | The hardest jobs, writing, your screen | [platform.claude.com](https://platform.claude.com/keys/api-keys) |
+| ChatGPT | Paid by use | Long jobs and writing | [platform.openai.com](https://platform.openai.com/api-keys) |
+
+OpenRouter's free models and Gemini's free plan may learn from what you ask, so as spares they never get your files, email, screen or memory.
+
 ### Use Claude, ChatGPT or Gemini
 
 Groq is free and quick. For harder jobs you can give him a stronger brain with your own key:

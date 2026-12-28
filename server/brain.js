@@ -67,10 +67,20 @@ async function askLocal({ text, lang = "en", memory, recent, data, signal, onTex
 const tools = (list = [...SKILLS.values()].filter((s) => !s.hidden)) => list.map((s) => ({ type: "function", function: { name: s.name, description: s.desc, parameters: { type: "object", properties: Object.fromEntries(Object.entries(s.params).map(([k, d]) => [k, { type: "string", description: d }])) } } }));
 /* Free plans count words per minute, so he only takes along the tools that fit the request, and asks for more when he needs them. */
 const MORE = { type: "function", function: { name: "more_tools", description: "Look for another tool, when none of these can do what the user asked", parameters: { type: "object", properties: { need: { type: "string", description: "what the tool should do, in simple English words" } } } } };
-/* The spare brain: Google's free plan. It never gets files, email, the screen or anything he read from them. */
+/* The spare brains, both on free plans: open models from OpenRouter, then Google's Gemini. They may learn from what they get, so files, email, the screen, memory and anything he read from them never go there. */
+const FREE = { url: "https://openrouter.ai/api/v1", model: "z-ai/glm-5.3:free", models: ["z-ai/glm-5.3:free", "google/gemma-4-31b-it:free", "nvidia/nemotron-3.5-lightning:free"], any: "openrouter/free" }; // Only free ones, or falling back would cost money. `any`: when all of these are gone one day.
+const tiredUntil = {};
+/** Which spare brains can answer now, in order. */
+function spares() { const g = spareKey(); return [hasSecret("openrouterKey") && { ...FREE, name: "OpenRouter", key: "openrouterKey", how: "chat", free: true }, g && { ...SPARE, name: "Gemini", key: g, how: "chat" }].filter((x) => x && !(tiredUntil[x.name] > Date.now())); }
+const freeExtras = (to, model) => (to.free ? { reasoning: { effort: "low" }, ...(model === to.model ? { models: to.models } : {}) } : {});
+const rest = (to, r) => { const d = +r.headers.get("retry-after"); tiredUntil[to.name] = Date.now() + Math.min(3600, d || 300) * 1000; };
+let counted = 0;
+/** How many free questions are left today, for the dashboard. */
+async function countFree(key) { if (Date.now() - counted < 60000) return; counted = Date.now(); try { const f = (await (await fetch(`${FREE.url}/key`, { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(8000) })).json()).data?.free_model_daily_requests; if (f?.limit) live.limits["Free open models"] = { left: f.remaining, all: f.limit, at: Date.now() }; } catch { /* only a number to look at */ } }
 const SPARE = { url: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-3.5-flash-lite" };
 const spareKey = () => ["backupKey", "geminiKey"].find(hasSecret); // A Gemini key saved as a main brain is also good as the spare.
-export const spareReady = () => !!spareKey();
+export const spareReady = () => !!spareKey() || hasSecret("openrouterKey");
+export const spareNames = () => [hasSecret("openrouterKey") && "OpenRouter", spareKey() && "Gemini"].filter(Boolean).join(", then ");
 const seeLimits = (r, model) => { const n = (k) => { const v = r.headers.get(`x-ratelimit-${k}-requests`); return v == null ? null : +v; }; if (n("limit")) live.limits[model] = { left: n("remaining"), all: n("limit"), at: Date.now() }; };
 /** Reads an answer as it is being written, and passes on each piece. */
 async function readStream(r, onText) {
@@ -84,17 +94,18 @@ async function readStream(r, onText) {
   m.tool_calls = m.tool_calls.filter(Boolean); return { choices: [{ message: m }], usage };
 }
 async function askOnline(o, model) {
-  const { text, lang = "en", memory, recent, data, signal, allowTools, spare } = o, to = spare ? { name: "Gemini", key: spareKey(), url: SPARE.url, model: SPARE.model, how: "chat" } : o.to || brainFor("talk"), base = to.url, key = await getSecret(to.key);
+  const { text, lang = "en", memory, recent, data, signal, allowTools, spare } = o, to = spare || o.to || brainFor("talk"), base = to.url, key = await getSecret(to.key);
   const u = new URL(base), stream = !!o.onText, groq = u.hostname === "api.groq.com"; model ??= to.model; const offer = allowTools ? pickTools(o.need || text, recent, SKILLS) : null;
   if (!spare && overLimit()) throw Object.assign(new Error("The smart brain has reached your monthly limit"), { budget: true });
   if (u.protocol !== "https:") throw new Error("The online AI address must start with https");
   const messages = [{ role: "system", content: `${WHO()}${SPEAK[lang]}\nUse a tool when the user wants something done. The app asks the user before risky ones, so just call them. Their words came through a microphone and may be English, Hindi or both mixed, in either alphabet. A word may be misheard as one that sounds alike, so go by what they most likely meant, and use the last few turns to understand words like it, that, him or उसे. If you truly can't tell, ask one short question instead of guessing. For live facts, prices, scores or anything recent, call look_up. When later steps need the result of earlier ones, like find out, then write, then send, call do_job once with the whole request.` }, { role: "system", content: context(memory) }, ...recent.slice(-8).map((t) => ({ role: t.who === "you" ? "user" : "assistant", content: t.text })), { role: "user", content: `${data ? `<data>\n${data}\n</data>\n` : ""}${text}` }], kit = offer ? { tools: [...tools(offer), MORE] } : {}; let m;
   if (to.how !== "chat") { const a = await ask({ ...to, model }, { messages, ...kit, max: 4000, effort: "low", onText: stream && ((x) => o.onText(x.replace(/[*_#`]/g, ""))) }, AbortSignal.any([signal, AbortSignal.timeout(60000)])).catch((e) => { if (e.usd) addSpend(e.usd); throw e; }); addSpend(a.usd); m = a.message; }
   else {
-  const r = await fetch(`${base.replace(/\/$/, "")}/chat/completions`, { method: "POST", signal: AbortSignal.any([signal, AbortSignal.timeout(to.id ? 45000 : 20000)]), headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, body: JSON.stringify({ model, max_tokens: to.id ? 4000 : 1200, ...(stream ? { stream: true, stream_options: { include_usage: true } } : {}), ...((groq && /gpt-oss/.test(model)) || to.id ? { reasoning_effort: "low" } : {}), messages, ...kit }) });
+  const r = await fetch(`${base.replace(/\/$/, "")}/chat/completions`, { method: "POST", signal: AbortSignal.any([signal, AbortSignal.timeout(to.id ? 45000 : 20000)]), headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, body: JSON.stringify({ model, max_tokens: to.id || to.free ? 4000 : 1200, ...freeExtras(to, model), ...(stream ? { stream: true, stream_options: { include_usage: true } } : {}), ...((groq && /gpt-oss/.test(model)) || to.id ? { reasoning_effort: "low" } : {}), messages, ...kit }) });
   seeLimits(r, model);
   // Groq counts each of its models separately, so when one is busy its smaller sister answers.
   if (r.status === 429 && groq && model !== "openai/gpt-oss-20b") return askOnline(o, "openai/gpt-oss-20b");
+  if (to.free) { if (r.status === 429) rest(to, r); else if (!r.ok && ![401, 402, 403].includes(r.status) && model !== to.any) return askOnline(o, to.any); countFree(key); }
   if (!r.ok) throw trouble(to, r.status, await r.text().catch(() => ""), r.headers.get("retry-after"));
   const j = /event-stream/.test(r.headers.get("content-type") || "") ? await readStream(r, o.onText) : await r.json(); m = j.choices?.[0]?.message || {};
   if (!spare) addSpend(cost(to.url, model, j.usage?.prompt_tokens ?? 8000, j.usage?.completion_tokens ?? 1200));
@@ -106,9 +117,20 @@ async function askOnline(o, model) {
 }
 
 const JOB = " You are doing a job for the user, step by step, with tools. Do as much as you can yourself. Use the results of earlier steps, and never make up facts, names, numbers or addresses: look them up. To write something long, put it in a file with make_file, and never paste it in your answer. Before sending, write the full message yourself: the app shows it to the user and asks for a yes. Only claim an attachment when you passed its name in file: WhatsApp messages have none, so write the content itself. To work in an app or website: open it with open_site or open_app, then use look_window, then use_item and type_into with the numbers you see. You see the window again after each step, and the numbers change each time, so use only the newest ones and do one thing at a time. The user is already signed in to their own accounts in their browser. If a sign-in page, a code or a robot check appears, use ask_user to ask them to do it and say when it is done. Never do those yourself. If there are cookie questions, choose the least. If something needed is missing, such as which picture, what words or what time, use ask_user once, before you start. You may write captions and texts yourself when the user leaves it to you. Before the last step that posts, sends or saves something, check with look_window that everything is right. If the page shows that it worked, you are done: do not do more. If a step fails, look again and try another way, at most twice, then say so honestly. When everything is done, answer without tools in one or two short spoken sentences: what you did, and what you could not do.";
+/** Steps that show him nothing of the user's own. A job that did only these may go on with a free brain. */
+const PUBLIC = new Set(["look_up", "read_page", "weather", "news", "play", "open_site", "open_app", "switch_app", "make_file", "remind", "todo", "ask_user"]);
+async function freeStep(to, { messages, names, lang, signal, last, extra }) {
+  const key = await getSecret(to.key), body = (model) => JSON.stringify({ model, max_tokens: 6000, ...freeExtras(to, model), messages: [{ role: "system", content: `${WHO()}${SPEAK[lang]}${JOB} Now it is ${new Date().toLocaleString("en-IN", { dateStyle: "full", timeStyle: "short" })}.` }, ...messages.map(({ raw, ...m }) => m)], tools: tools([...SKILLS.values()].filter((t) => names.includes(t.name)).concat(extra)), tool_choice: last ? "none" : "auto" });
+  const go = (model) => fetch(`${to.url}/chat/completions`, { method: "POST", signal: AbortSignal.any([signal, AbortSignal.timeout(90000)]), headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, body: body(model) });
+  let r = await go(to.model); if (!r.ok && ![401, 402, 403, 429].includes(r.status)) r = await go(to.any); countFree(key); if (r.status === 429) rest(to, r); if (!r.ok) throw trouble(to, r.status, await r.text().catch(() => ""));
+  const m = (await r.json()).choices?.[0]?.message || {}, l = (m.tool_calls || []).slice(0, 5), say = String(m.content || "").replace(/<think>[\s\S]*?<\/think>/g, "").replace(/[*_#`]/g, "").trim(); if (!l.length && !say) throw new Error("empty");
+  return { calls: l.map((c) => { let args = {}; try { args = JSON.parse(c.function.arguments || "{}"); } catch { /* the skill will say what is missing */ } return { id: c.id, tool: c.function.name, args }; }), say, message: { role: "assistant", content: m.content || "", ...(l.length ? { tool_calls: l } : {}) } };
+}
 /** One step of a long job. It waits patiently when the free limit is reached, because jobs run in the background. */
 export async function jobStep({ messages, tools: names, lang = "en", signal, last, extra = [] }) {
-  const s = settings(), to = brainFor("job");
+  const s = settings(), to = brainFor("job"), free = s.brain !== "local" && messages.every((m) => (m.tool_calls || []).every((c) => PUBLIC.has(c.function?.name))) ? spares().find((b) => b.free) : null;
+  const byFree = async () => { try { return await freeStep(free, { messages, names, lang, signal, last, extra }); } catch (e) { if (signal.aborted) throw e; return null; } };
+  if (!to && free) { const r = await byFree(); if (r) return r; throw new Error("The free brain is busy or used up for now. Try again later"); }
   if (!to || s.brain === "local") throw new Error("Long jobs need the smart brain. Connect it in Settings");
   const key = await getSecret(to.key), groq = to.groq; let model = to.model;
   // These stay the same for the whole job: Claude refuses a talk whose beginning was changed, and repeated words are nearly free.
@@ -121,7 +143,7 @@ export async function jobStep({ messages, tools: names, lang = "en", signal, las
       addSpend(a.usd); const m = a.message; return { calls: m.tool_calls.map((c) => { let args = {}; try { args = JSON.parse(c.function.arguments || "{}"); } catch { /* the skill will say what is missing */ } return { id: c.id, tool: c.function.name, args }; }), say: m.content.replace(/[*_#`]/g, "").trim(), message: m };
     }
     const r = await fetch(`${to.url.replace(/\/$/, "")}/chat/completions`, { method: "POST", signal: AbortSignal.any([signal, AbortSignal.timeout(to.id ? 120000 : 45000)]), headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, body: JSON.stringify({ model, max_tokens: to.id ? 12000 : 2400, ...(groq && /gpt-oss/.test(model) ? { reasoning_effort: "low" } : {}), messages: [sys, ...messages.map(({ raw, ...m }) => m)], tools: set, tool_choice: last ? "none" : "auto" }) });
-    if (r.status === 429 && tries < 6) { const wait = Math.min(60, +r.headers.get("retry-after") || 15); if (groq && tries === 0 && model !== "openai/gpt-oss-20b") { model = "openai/gpt-oss-20b"; continue; } model = to.model; await new Promise((k) => setTimeout(k, wait * 1000 + 500)); if (signal.aborted) throw new Error("stopped"); continue; }
+    if (r.status === 429 && tries < 6) { const wait = Math.min(60, +r.headers.get("retry-after") || 15); if (groq && tries === 0 && model !== "openai/gpt-oss-20b") { model = "openai/gpt-oss-20b"; continue; } if (free) { const x = await byFree(); if (x) return x; } model = to.model; await new Promise((k) => setTimeout(k, wait * 1000 + 500)); if (signal.aborted) throw new Error("stopped"); continue; }
     if (r.status === 400 && tries < 2) continue; // It sometimes writes a broken tool call. A second try is usually clean.
     if (r.status === 429) throw new Error(to.groq ? "The smart brain's free limit is used up for now. Try again later" : `${to.name} has reached its limit for now. Try again later`);
     if (!r.ok) throw trouble(to, r.status, await r.text().catch(() => ""));
@@ -214,7 +236,7 @@ async function askOllama({ text, lang = "en", memory, recent, data, signal }) {
 export async function think(o) {
   const s = settings(), mayGoOut = !o.private || s.onlineReadsPrivate;
   let note = "";
-  const spare = async () => (s.brain !== "local" && !o.private && spareReady() ? { ...(await askOnline({ ...o, spare: true, recent: o.recent.filter((t) => t.who === "you") })), via: "spare" } : null);
+  const spare = async () => { if (s.brain === "local" || o.private) return null; for (const b of spares()) try { const r = await askOnline({ ...o, spare: b, memory: { facts: [], old: [] }, recent: o.recent.filter((t) => t.who === "you") }); if (r.say || r.calls.length) return { ...r, via: "spare" }; } catch (e) { if (o.signal.aborted) throw e; } return null; };
   if (s.brain !== "local" && onlineReady() && mayGoOut) {
     try { return { ...(await askOnline(o)), via: "online" }; } catch (e) {
       if (o.signal.aborted) throw e;
@@ -238,19 +260,19 @@ export async function think(o) {
 /** Longer writing: a script, a plan, a list to read back as data. Null when no brain can do it. */
 export async function compose(prompt, { priv = false, max = 1800, lang = "", signal = AbortSignal.timeout(60000) } = {}) {
   const s = settings(), to = brainFor("job"), sys = `You write for the user. Plain, natural and ready to use. No introduction, no closing remarks, and no made-up facts, names or numbers.${lang === "hi" ? " Write in everyday Hindi, in Devanagari letters." : ""}`;
-  const post = async (url, key, model) => { const r = await fetch(`${url.replace(/\/$/, "")}/chat/completions`, { method: "POST", signal, headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, body: JSON.stringify({ model, max_tokens: max + (to?.id ? 4000 : 0), ...(url.includes("groq") && /gpt-oss/.test(model) ? { reasoning_effort: "low" } : {}), messages: [{ role: "system", content: sys }, { role: "user", content: prompt }] }) }); if (!r.ok) throw new Error(String(r.status)); seeLimits(r, model); const j = await r.json(); if (url === to?.url) addSpend(cost(url, model, j.usage?.prompt_tokens ?? 3000, j.usage?.completion_tokens ?? max)); return String(j.choices?.[0]?.message?.content || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim(); };
+  const post = async (url, key, model, free = {}) => { const r = await fetch(`${url.replace(/\/$/, "")}/chat/completions`, { method: "POST", signal, headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, body: JSON.stringify({ model, max_tokens: max + (to?.id || free.free ? 4000 : 0), ...freeExtras(free, model), ...(url.includes("groq") && /gpt-oss/.test(model) ? { reasoning_effort: "low" } : {}), messages: [{ role: "system", content: sys }, { role: "user", content: prompt }] }) }); if (free.free && r.status === 429) rest(free, r); if (!r.ok) throw new Error(String(r.status)); seeLimits(r, model); const j = await r.json(); if (url === to?.url) addSpend(cost(url, model, j.usage?.prompt_tokens ?? 3000, j.usage?.completion_tokens ?? max)); return String(j.choices?.[0]?.message?.content || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim(); };
   if (s.brain !== "local" && (!priv || s.onlineReadsPrivate) && to && !overLimit()) {
     if (to.how !== "chat") { const a = await ask(to, { messages: [{ role: "system", content: sys }, { role: "user", content: prompt }], max: max + 6000, effort: "low" }, signal).catch(() => null); if (a) { addSpend(a.usd); if (a.message.content) return a.message.content.trim(); } }
     for (const b of [to, to.id && basic()]) if (b && b.how === "chat") for (const m of new Set([b.model, b.small])) { const t = await post(b.url, await getSecret(b.key), m).catch(() => ""); if (t) return t; }
   }
-  if (s.brain !== "local" && !priv && spareReady()) { const t = await post(SPARE.url, await getSecret(spareKey()), SPARE.model).catch(() => ""); if (t) return t; }
+  if (s.brain !== "local" && !priv) for (const b of spares()) { const t = await post(b.url, await getSecret(b.key), b.model, b).catch(() => ""); if (t) return t; }
   if (!localReady()) return null;
   const { session } = await local(); const job = line.then(async () => { session.setChatHistory([{ type: "system", text: sys }]); return session.prompt(prompt.slice(0, 7000), { maxTokens: 700, signal, budgets: { thoughtTokens: 0 } }); }); line = job.catch(() => {}); return job;
 }
 /** The first JSON value in what a brain wrote. */
 export const jsonIn = (t) => { const a = String(t || "").search(/[[{]/); if (a < 0) return null; for (let b = t.length; b > a; b--) if (/[\]}]/.test(t[b - 1])) try { return JSON.parse(t.slice(a, b)); } catch { /* try a shorter piece */ } return null; };
 /** Which brain answers now, for people to read. */
-export function brainName() { const s = settings(), f = file(), own = s.ollamaModel || (f ? f.replace(/-Q\d.*|\.gguf$/g, "").replace(/-/g, " ") : ""); const on = brainFor(); return s.brain !== "local" && on ? { name: on.id ? `${on.name} ${on.models[on.model][0]}` : on.model.split("/").pop(), where: "online" } : { name: own || "None yet", where: "laptop" }; }
+export function brainName() { const s = settings(), f = file(), own = s.ollamaModel || (f ? f.replace(/-Q\d.*|\.gguf$/g, "").replace(/-/g, " ") : ""); const on = brainFor(); return s.brain !== "local" && on ? { name: on.id ? `${on.name} ${on.models[on.model][0]}` : on.model.split("/").pop(), where: "online" } : s.brain !== "local" && spareReady() ? { name: spareNames(), where: "online" } : { name: own || "None yet", where: "laptop" }; }
 /** The models in Ollama, if it runs on this laptop. */
 export const ollamaModels = () => fetch("http://127.0.0.1:11434/api/tags", { signal: AbortSignal.timeout(1500) }).then((r) => r.json()).then((j) => (j.models || []).map((m) => m.name).filter((n) => !/embed/i.test(n)).slice(0, 30)).catch(() => []);
 /** Looks at one picture of the screen. Only when the user lets the online brain read private things. */
