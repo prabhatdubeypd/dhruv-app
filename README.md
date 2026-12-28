@@ -42,6 +42,10 @@ Without this, he opens Gmail with the email written and you press Send. To let h
 
 Take your time: he waits until you finish. Start talking while he speaks and he goes quiet and listens. A small "hmm" or "accha" lets him carry on. Two claps or a whistle wake him, and send him back to sleep. Both can be turned off in Settings, under Home.
 
+### Choose what he calls you, and his voice
+
+Say "Call me Boss, or sometimes Sir". In Settings, Home, you can change that and pick one of ten voices. If you cut him off, say "go on" and he carries on.
+
 ### Give him another name
 
 Say "I'll call you Jarvis", or open Settings, Home, and type any name. He wakes to that one from then on. Names with two or more sounds work best.
@@ -49,6 +53,38 @@ Say "I'll call you Jarvis", or open Settings, Home, and type any name. He wakes 
 ### Teach him a routine
 
 Say "When I say movie time, open YouTube and volume 60". After that, "movie time" does both.
+
+### Play with him
+
+Drag him with the mouse to turn him, scroll to zoom, and double-click to pull him apart. In Settings, under How he looks, turn on hand control to do it with your hands: both hands apart makes him bigger, pinch and move turns him, an open palm stops him. The camera is used only while he is on the screen, and the picture never leaves your laptop.
+
+### Make him dance
+
+Say "dance", or "dance to Kesariya". He moves to whatever the laptop is playing until you say "stop dancing" or "stop".
+
+### Clients, money and study
+
+Say "New client Asha, website, 20,000 rupees, due Friday", then "Make an invoice for Asha". "I spent 200 on food." "Add milk to my shopping list." "My exam is on 12 January." "Quiz me on history." Everything is listed in the Notebook, under Plans.
+
+### Do things later
+
+Say "Tomorrow at 9 am open YouTube", or "When I plug in my earphones, play music". He asks once when you plan it. The laptop must be on.
+
+### Put a mistake right
+
+Press Fix beside what he heard, or say "I said play, not clay". He remembers it. "Undo that" takes back many of the last things he did.
+
+### Answer only you
+
+In Settings, press Learn my voice and say four sentences. It helps him ignore other people and the TV. It is a help, not a lock, because a similar voice may still get through.
+
+### Lend your laptop
+
+Say "Guest mode". He hides your messages, files, plans and memory until you sign in with Windows.
+
+### Update and back up
+
+In the Notebook, under Health, you see how he is, update him with one press, and save a locked backup. If the backup's password is lost, nobody can open the file.
 
 ### Stop, mute or remove him
 
@@ -69,6 +105,10 @@ Say "stop" to quiet him. Right-click him near the clock to mute the microphone, 
 - **Handy:** windows side by side, units and money, focus timer, stopwatch, read or explain what you copied, repeat or copy his answer, disk space, what is slowing the laptop
 - **Every day:** reminders, timers, notes, to-do, calendar, weather, news, music, a greeting when the laptop starts
 - **Work:** open and run projects, Git status and push, hand a request to Claude, ChatGPT and others
+- **Clients:** quotes and invoices as PDF, website checks and warnings when a site is down, content calendar, ideas, ready replies
+- **Money, home and study:** spending, bills, shopping list, birthdays, timetable, attendance, flashcards, quizzes, language practice
+- **Hands free:** dictation, meeting notes, window setups, tidy downloads, search inside files, undo
+- **Fun:** dances to your music, games, personalities, colours, calm sounds, hand control
 - **Screen:** read the window in front, click, type
 - **Memory:** facts, people and past talks, which you can see, change and erase
 
@@ -76,7 +116,7 @@ He asks before he sends, calls, deletes, installs, clicks, types or changes a se
 
 ## Privacy
 
-Waiting for his name, speaking and memory all run on the laptop. Words that aren't for him are dropped, not saved. With an online key, your questions go to that company, and with exact hearing on, so does your voice after his name. Files, email and your screen stay on the laptop unless you allow them. Keys are locked with your Windows account.
+Waiting for his name, speaking and memory all run on the laptop. Words that aren't for him are dropped, not saved. With an online key, your questions go to that company, and with exact hearing on, so does your voice after his name. Files, email and your screen stay on the laptop unless you allow them. Keys are locked with your Windows account. If you teach him your voice, only numbers about it are kept, on the laptop. The camera is used only for hand control, if you turn it on. He looks for a newer version on GitHub, which you can turn off.
 
 ## For developers
 
@@ -93,6 +133,6 @@ npm run installer  # makes release/Dhruv-Setup.exe
 
 `app` is the background app and pop-up, `server` is Dhruv, `server/skills` is what he can do, `server/jobs.js` runs long jobs, `web` is what you see, `site` is his website, `brand` is his logo.
 
-Built on Whisper (MIT), Silero VAD (MIT), Omnilingual ASR (Apache 2.0), Supertonic 3 voice (OpenRAIL-M), Qwen 3.5 (Apache 2.0), sherpa-onnx (Apache 2.0), three.js, React and Electron. The rules and notices are in [licences](licences/NOTICES.txt).
+Built on Whisper (MIT), Silero VAD (MIT), Omnilingual ASR (Apache 2.0), Supertonic 3 voice (OpenRAIL-M), Qwen 3.5 (Apache 2.0), sherpa-onnx (Apache 2.0), MediaPipe (Apache 2.0), three.js, React and Electron. The rules and notices are in [licences](licences/NOTICES.txt).
 
 Dhruv's own code is open under the [GPL 3.0](LICENSE), because the speech package contains eSpeak NG, which uses it.

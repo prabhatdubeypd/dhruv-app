@@ -1,3 +1,4 @@
+import { titles } from "../manner.js";
 import { all, run, get, addFact, forget, settings, setSetting, recall, log } from "../store.js";
 import { weather, news } from "./web.js";
 import { best } from "../match.js";
@@ -39,14 +40,14 @@ const add = (kind, text, due = null, repeat = null) => run("INSERT INTO item(at,
 export function due(now = Date.now()) {
   const r = all("SELECT * FROM item WHERE done=0 AND kind IN ('reminder','timer') AND due<=?", now);
   for (const i of r) {
-    if (i.repeat === "daily") { let d = i.due; while (d <= now) d += 864e5; run("UPDATE item SET due=? WHERE id=?", d, i.id); } else run("UPDATE item SET done=1 WHERE id=?", i.id);
+    if (i.repeat) { const x = new Date(i.due); while (+x <= now) { if (i.repeat === "monthly") x.setMonth(x.getMonth() + 1); else x.setDate(x.getDate() + (i.repeat === "weekly" ? 7 : 1)); } const d = +x; run("UPDATE item SET due=? WHERE id=?", d, i.id); } else run("UPDATE item SET done=1 WHERE id=?", i.id);
     log("reminder", i.text, "said");
   }
   return r;
 }
 /** What he says when the laptop starts. */
 export function greeting(now = new Date()) {
-  const h = now.getHours(), who = all("SELECT text FROM fact WHERE text LIKE 'My name is %' ORDER BY id DESC LIMIT 1")[0]?.text.slice(11).split(" ")[0], to = who ? `, ${who}` : "";
+  const h = now.getHours(), who = titles()[0] || callsYou().split(" ")[0], to = who ? `, ${who}` : "";
   const hi = h >= 5 && h < 12 ? `Good morning${to}.` : h >= 12 && h < 17 ? `Good afternoon${to}.` : h >= 17 && h < 21 ? `Good evening${to}.` : `Hello${to}. It's late tonight.`;
   const end = new Date(now); end.setHours(23, 59, 59); const n = all("SELECT id FROM item WHERE done=0 AND due BETWEEN ? AND ?", now.getTime(), end.getTime()).length;
   return `${hi} ${n ? `You have ${n} ${n === 1 ? "thing" : "things"} planned today.` : "I'm ready when you are."}`;

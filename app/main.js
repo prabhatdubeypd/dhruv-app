@@ -1,6 +1,7 @@
 /* Dhruv in the background: a tray icon, a listening ear, and a hologram that pops up when he is called. */
-import { app, BrowserWindow, Tray, Menu, nativeImage, screen, session, ipcMain, globalShortcut, shell } from "electron";
+import { app, BrowserWindow, Tray, Menu, nativeImage, screen, session, ipcMain, globalShortcut, shell, powerMonitor, dialog } from "electron";
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -63,6 +64,7 @@ function menu() {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: "Open Dhruv", click: () => look(true) },
     { label: "Settings", click: () => look(true, true) },
+    { label: "Type to him", accelerator: "Ctrl+Alt+D", click: () => { look(true); win.webContents.send("type"); } },
     { label: "Talk to him now", accelerator: "Ctrl+Alt+G", click: () => win.webContents.send("wake") },
     { type: "separator" },
     { label: "Microphone", type: "checkbox", checked: mic, click: () => win.webContents.send("mic", !mic) },
@@ -88,8 +90,32 @@ ipcMain.on("active", (e, on) => {
   else hideTimer = setTimeout(() => !full && win.hide(), 650); // Time for him to fold away.
 });
 ipcMain.on("mouse", (e, on) => { if (e.sender === win?.webContents && !full) win.setIgnoreMouseEvents(!on, { forward: true }); });
+let cam = false; ipcMain.on("camera", (e, on) => { if (e.sender === win?.webContents) cam = !!on; }); // The camera is refused unless hand control is on.
 ipcMain.on("mic", (e, on) => { mic = !!on; menu(); });
 /* Opened by hand, he shows himself first. Started with Windows, he only listens. */
+let music = false; ipcMain.on("dance", (e, on) => { if (e.sender === win?.webContents) music = !!on; });
+ipcMain.on("open", (e) => { if (e.sender === win?.webContents && !full) look(true); });
+
+/* ---- newer versions: brought in after the user's yes, checked, and taken back if they don't work ---- */
+const REPO = "https://api.github.com/repos/prabhatdubeypd/dhruv-app/releases", VERSION = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).version;
+async function install(which) {
+  const r = await fetch(`${REPO}/${which}`, { headers: { "user-agent": "Dhruv" } }); if (!r.ok) throw new Error("I can't reach the download page");
+  const a = (await r.json()).assets?.find((x) => x.name === "Dhruv-Setup.exe"), want = a?.digest?.replace("sha256:", ""); if (!want || !a.browser_download_url.startsWith("https://github.com/prabhatdubeypd/dhruv-app/")) throw new Error("That version isn't ready");
+  const d = await fetch(a.browser_download_url); if (!d.ok) throw new Error("The download stopped"); const h = createHash("sha256"), parts = []; let got = 0;
+  for await (const c of d.body) { h.update(c); parts.push(c); got += c.length; win?.webContents.send("update", Math.round((got / a.size) * 100)); }
+  if (h.digest("hex") !== want) throw new Error("The download arrived damaged, so I didn't use it");
+  const f = join(app.getPath("temp"), `Dhruv-Setup-${Date.now()}.exe`); writeFileSync(f, Buffer.concat(parts)); keep({ before: which === "latest" ? VERSION : "" });
+  spawn(f, ["--updated", "/S", "--force-run"], { detached: true, stdio: "ignore" }).unref(); app.quit();
+}
+let updating = null;
+ipcMain.handle("update", (e) => { if (e.sender !== win?.webContents || !app.isPackaged) return "Updates work in the installed app"; updating ??= install("latest").then(() => "", (x) => x.message).finally(() => { updating = null; }); return updating; });
+/** After an update he looks at himself. If he can't start, he offers the version that worked. */
+async function selfTest() {
+  const old = note().before; if (!app.isPackaged || !old || old === VERSION) return; await new Promise((r) => setTimeout(r, 90000));
+  const ok = falls < 3 && (await fetch(HOME).then((r) => r.ok, () => false)) && !win?.webContents.isCrashed(); keep({ before: "" }); if (ok || quitting) return;
+  const r = await dialog.showMessageBox({ type: "warning", title: "Dhruv", message: `Version ${VERSION} isn't working well on this laptop.`, detail: `Go back to version ${old}? Your memory and settings stay.`, buttons: ["Go back", "Keep this one"], defaultId: 0, cancelId: 1 });
+  if (r.response === 0) install(`tags/v${old}`).catch((x) => dialog.showErrorBox("Dhruv", x.message));
+}
 let first = !process.argv.includes("--quiet");
 ipcMain.on("ready", (e, needsKey) => { if (e.sender !== win?.webContents) return; if (full) win.webContents.send("full", true); /* the page was loaded again while open */ if (first) { first = false; look(true, (needsKey && !missing() && !app.isPackaged) || process.argv.includes("--settings")); } });
 ipcMain.on("close", () => look(false));
@@ -121,13 +147,16 @@ else {
   app.whenReady().then(() => {
     // Only his own page may use the microphone, and nothing else is allowed.
     const mine = (u) => { try { return new URL(u).origin === HOME; } catch { return false; } };
-    session.defaultSession.setPermissionRequestHandler((w, what, done, d) => done(what === "media" && mine(d.requestingUrl || w.getURL()) && !(d.mediaTypes || []).includes("video")));
+    session.defaultSession.setPermissionRequestHandler((w, what, done, d) => done((what === "display-capture" && music && mine(d.requestingUrl || w.getURL())) || what === "media" && mine(d.requestingUrl || w.getURL()) && (cam || !(d.mediaTypes || []).includes("video"))));
+    session.defaultSession.setDisplayMediaRequestHandler((r, done) => (music && r.frame && mine(r.frame.url) ? done({ video: r.frame, audio: "loopback" }) : done({}))); // For moving to music: the picture is only his own page, never the screen.
     session.defaultSession.setPermissionCheckHandler((w, what, origin) => what === "media" && mine(origin));
     if (wanted()) setLogin(true);
     start(); make();
     tray = new Tray(icon(false)); tray.on("click", () => look(true)); menu();
     globalShortcut.register("Control+Alt+G", () => win.webContents.send("wake"));
-    load(); firstTime();
+    globalShortcut.register("Control+Alt+D", () => { look(true); win.webContents.send("type"); });
+    powerMonitor.on("resume", () => setTimeout(() => win?.webContents.send("again"), 4000));
+    load(); firstTime(); selfTest();
   });
   app.on("window-all-closed", () => {});
   app.on("before-quit", () => { quitting = true; setup?.kill(); brain?.stdin.end(); });

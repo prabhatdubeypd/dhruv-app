@@ -48,8 +48,12 @@ const place = (p) => basename(dirname(p));
 async function readText(p) {
   if (TEXT.test(p)) return (await fs.readFile(p, "utf8")).slice(0, 8000);
   if (/\.docx$/i.test(p)) { const [t] = await ps(`Add-Type -AssemblyName System.IO.Compression.FileSystem; $z=[IO.Compression.ZipFile]::OpenRead($a.p); try { $e=$z.GetEntry('word/document.xml'); $r=New-Object IO.StreamReader($e.Open(),[Text.Encoding]::UTF8); $x=$r.ReadToEnd(); $r.Close(); ($x -replace '</w:p>',"\`n" -replace '<[^>]+>','') } finally { $z.Dispose() }`, { p }); return t.slice(0, 8000); }
+  if (/\.pdf$/i.test(p)) { if ((await fs.stat(p)).size > 40e6) return null; const { extractText, getDocumentProxy } = await import("unpdf"), d = await getDocumentProxy(new Uint8Array(await fs.readFile(p))); const { text } = await extractText(d, { mergePages: true }); return text.trim().slice(0, 12000) || null; }
   return null;
 }
+/** The words inside one of the user's files, or null. */
+export async function readFile(name) { const p = await find(name); return p ? readText(p) : null; }
+export { readText, HOME };
 const FOLDER = { downloads: "Downloads", download: "Downloads", documents: "MyDocuments", desktop: "Desktop", pictures: "MyPictures", photos: "MyPictures", music: "MyMusic", videos: "MyVideos" };
 export async function folder(name) { const k = FOLDER[name.toLowerCase().replace(/ folder$/, "").trim()]; if (!k) return find(name.replace(/ folder$/i, ""), { folders: true }); return k === "Downloads" ? join(HOME, "Downloads") : (await ps("[Environment]::GetFolderPath($a.k)", { k }))[0]; }
 
@@ -57,7 +61,7 @@ export default [
   { name: "find_file", desc: "Find files by name", params: { name: "file name" }, run: async ({ name }) => { const l = await search(name); return { say: l.length ? `I found ${l.length}. ${l.slice(0, 3).map((f) => `${f.name} in ${place(f.path)}`).join(", ")}.` : `I can't find ${name}.`, data: l.map((f) => f.path), private: true }; } },
   { name: "open_file", desc: "Open a file", params: { name: "file name or path" }, run: async ({ name }) => { const p = await find(name); if (!p) return { say: `I can't find ${name}.` }; if (DANGER.test(p)) return { say: "That file is a program, so I won't start it. I've shown you where it is.", ...(await ps("Start-Process explorer.exe ('/select,\"' + $a.p + '\"')", { p }), {}) }; await ps("Invoke-Item -LiteralPath $a.p", { p }); return { say: `Opening ${basename(p)}.` }; } },
   { name: "open_folder", desc: "Open a folder", params: { name: "folder name" }, run: async ({ name }) => { const p = await folder(name); if (!p) return { say: `I can't find a folder called ${name}.` }; await ps("Start-Process explorer.exe ('\"' + $a.p + '\"')", { p }); return { say: `Opening ${basename(p)}.` }; } },
-  { name: "read_file", desc: "Read a text or Word file, to answer or summarise", params: { name: "file name" }, run: async ({ name }) => { const p = await find(name); if (!p) return { say: `I can't find ${name}.` }; const t = await readText(p); return t == null ? { say: `I can open ${basename(p)}, but I can't read inside that kind of file yet.` } : { data: `${basename(p)}:\n${t}`, private: true, outside: true, think: true }; } },
+  { name: "read_file", desc: "Read a text, Word or PDF file, to answer or summarise", params: { name: "file name" }, run: async ({ name }) => { const p = await find(name); if (!p) return { say: `I can't find ${name}.` }; const t = await readText(p); return t == null ? { say: `I can open ${basename(p)}, but I can't read inside that kind of file yet.` } : { data: `${basename(p)}:\n${t}`, private: true, outside: true, think: true }; } },
   { name: "make_file", desc: "Make a new text file on the Desktop", params: { name: "file name", text: "what to write" }, run: async ({ name, text = "" }) => {
     let b = basename(name).replace(/[<>:"/\\|?*]/g, "").trim() || "note"; if (!TEXT.test(b) || DANGER.test(b)) b = b.replace(/\.[^.]*$/, "") + ".txt";
     const p = join(await folder("desktop"), b); try { await fs.writeFile(p, text, { flag: "wx" }); } catch (e) { if (e.code === "EEXIST") return { say: `${b} is already on your Desktop. I didn't change it.` }; throw e; } return { say: `I made ${b} on your Desktop.` }; } },

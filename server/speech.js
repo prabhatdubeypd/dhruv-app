@@ -14,7 +14,7 @@ const threads = Math.max(2, Math.min(4, Math.floor(cpus().length / 2)));
 export const earsReady = () => has("silero_vad.onnx") && (has("sherpa-onnx-whisper-base") || has("sherpa-onnx-whisper-small"));
 export const voiceReady = () => readdirSync(M).some((d) => d.startsWith("vits-piper-en") || d === NATURAL);
 
-const made = {}, NATURAL = "sherpa-onnx-supertonic-3-tts-int8-2026-05-11", WHO = 6;
+const made = {}, NATURAL = "sherpa-onnx-supertonic-3-tts-int8-2026-05-11";
 const HINDI = "sherpa-onnx-omnilingual-asr-1600-languages-300M-ctc-int8-2025-11-12";
 function ear(kind) {
   return (made[kind] ??= (async () => {
@@ -106,7 +106,7 @@ export function makeCutter(onName) {
       left = a.slice(i); end += i;
       const p = new Float32Array(Math.min(past.length + i, 16000 * 18)); const keep = p.length - i; if (keep > 0) p.set(past.slice(past.length - keep)); p.set(a.slice(0, i), Math.max(0, keep)); past = p; if (onName) spot(a.slice(0, i));
       const out = [];
-      while (!v.isEmpty()) { const x = v.front(false); out.push(whole(x.start, x.samples)); v.pop(); }
+      while (!v.isEmpty()) { const x = v.front(false); const w = whole(x.start, x.samples); w.at = Math.max(0, x.start - (w.length - x.samples.length)); out.push(w); v.pop(); }
       return out;
     },
     get talking() { return v.isDetected(); },
@@ -133,15 +133,16 @@ export const warmVoice = () => (useNatural() ? natural() : voice("en"));
 export const pieces = (t) => (t.replace(/^([^,.!?।]{8,60},) /, "$1\u0001").split("\u0001").flatMap((x) => x.match(/[^.!?।]+[.!?।]*/g) || [x])).reduce((a, s) => { if (a.length > 1 && (a.at(-1) + s).length < 60) a[a.length - 1] += s; else a.push(s); return a; }, []).map((s) => s.trim()).filter((s) => /[\p{L}\p{N}]/u.test(s));
 const said = new Map(); // Short things he says often are kept, so they come out at once.
 const keep = (key, text, r) => { if (text.length < 40) { said.set(key, r); if (said.size > 80) said.delete(said.keys().next().value); } return r; };
-export async function speak(text) {
-  const nat = useNatural(), key = `${nat} ${text}`;
+/** `quick` starts sooner. The rest of an answer is made more smoothly, while he is already talking. */
+export async function speak(text, quick = true) {
+  const nat = useNatural(), who = Math.max(0, Math.min(9, settings().speaker | 0)), pace = settings().pace || 1, key = `${nat} ${who} ${pace} ${text}`;
   if (said.has(key)) return said.get(key);
   if (nat) {
     const hindi = /[\u0900-\u097F]/.test(text), { GenerationConfig } = require("sherpa-onnx-node"), t = await natural();
-    const a = await t.generateAsync({ text: hindi ? forHindiVoice(text) : text, enableExternalBuffer: false, generationConfig: new GenerationConfig({ sid: WHO, speed: 1.08, numSteps: 5, extra: { lang: hindi ? "hi" : "en" } }) });
+    const a = await t.generateAsync({ text: hindi ? forHindiVoice(text) : text, enableExternalBuffer: false, generationConfig: new GenerationConfig({ sid: who, speed: 1.06 * pace, numSteps: quick ? 5 : 9, extra: { lang: hindi ? "hi" : "en" } }) });
     return keep(key, text, { samples: a.samples, rate: a.sampleRate });
   }
   const hi = /[\u0900-\u097F]/.test(text) && readdirSync(M).some((d) => d.startsWith("vits-piper-hi"));
-  const t = await voice(hi ? "hi" : "en"), a = await t.generateAsync({ text: hi ? text : text.replace(/\bDhruv\b/gi, "Droov"), sid: 0, speed: 1, enableExternalBuffer: false });
+  const t = await voice(hi ? "hi" : "en"), a = await t.generateAsync({ text: hi ? text : text.replace(/\bDhruv\b/gi, "Droov"), sid: 0, speed: pace, enableExternalBuffer: false });
   return keep(key, text, { samples: a.samples, rate: a.sampleRate });
 }

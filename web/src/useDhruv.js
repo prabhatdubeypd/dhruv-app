@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { openMic, micNow, oneMic } from "./mic.js";
+import { openMic, micNow, oneMic, passOver, forgive, pickMic } from "./mic.js";
+import { playSound, stopSound, lowerSound } from "./sounds.js";
 
 export const shell = window.dhruvApp;
 const KEY = document.querySelector('meta[name="dhruv-key"]').content;
 /** The line to Dhruv on this laptop: words, microphone and voice. */
 export function useDhruv() {
-  const [s, set] = useState({ on: false, awake: false, mode: "idle", said: "", heard: "", ask: null, info: null, lists: null, mic: false, speaking: false, lights: {}, note: "", typed: false });
+  const [s, set] = useState({ on: false, awake: false, mode: "idle", said: "", heard: "", ask: null, info: null, lists: null, mic: false, speaking: false, lights: {}, note: "", typed: false, tape: "", health: null, tab: null, dancing: false, forced: false });
   const up = useCallback((x) => set((o) => ({ ...o, ...(typeof x === "function" ? x(o) : x) })), []);
   const ws = useRef(null), mic = useRef(null), out = useRef(null);
   const send = useCallback((m) => { if (ws.current?.readyState === 1) ws.current.send(m instanceof ArrayBuffer ? m : JSON.stringify(m)); }, []);
@@ -33,6 +34,9 @@ export function useDhruv() {
     n.onended = () => { o.live.delete(n); if (!o.live.size && o.done) speaking(false); else if (!o.live.size) setTimeout(() => { if (!o.live.size) speaking(false); }, 1500); };
   }, [audio, speaking]);
   const level = useCallback(() => { const o = out.current; if (!o || !o.live.size) return 0; o.a.getByteTimeDomainData(o.buf); let m = 0; for (const v of o.buf) m += ((v - 128) / 128) ** 2; return Math.min(1, Math.sqrt(m / o.buf.length) * 5.5); }, []);
+
+  /** How loud each part of his voice is, low to high, for the way he moves. */
+  const bars = useCallback(() => { const o = out.current; if (!o || !o.live.size) return null; o.freq ??= new Uint8Array(o.a.frequencyBinCount); o.a.getByteFrequencyData(o.freq); return Array.from({ length: 32 }, (_, i) => { const at = 1 + i * 1.6, v = (o.freq[Math.floor(at)] + o.freq[Math.ceil(at)]) / 510; return Math.max(0, Math.min(1, (v - 0.32) * 1.9)); }); }, []);
 
   /** A soft rising note, so you know he heard you before he speaks. */
   const chime = useCallback(() => { const o = audio(), t = o.c.currentTime; o.c.resume(); const soft = o.c.createBiquadFilter(); soft.type = "lowpass"; soft.frequency.value = 1400; soft.connect(o.c.destination); for (const [f, at, v] of [[294, 0, 0.035], [440, 0.09, 0.03], [587, 0.18, 0.018]]) { const n = o.c.createOscillator(), g = o.c.createGain(); n.frequency.value = f; g.gain.setValueAtTime(0, t + at); g.gain.linearRampToValueAtTime(v, t + at + 0.09); g.gain.setTargetAtTime(0, t + at + 0.12, 0.22); n.connect(g); g.connect(soft); n.start(t + at); n.stop(t + at + 1.4); } }, [audio]);
@@ -63,16 +67,23 @@ export function useDhruv() {
     const open = () => {
       const w = new WebSocket(`ws://${location.host}/?key=${KEY}`); w.binaryType = "arraybuffer"; ws.current = w;
       w.onopen = () => up({ on: true, note: "" });
-      w.onclose = (e) => { if (dead) return; quiet(); up((o) => ({ on: false, awake: false, ask: null, lights: {}, note: o.moved ? o.note : "Dhruv isn't running. Start him again from the desktop." })); if (!w.moved && e) timer = setTimeout(() => (location.protocol === "http:" ? fetch("/").then((r) => r.ok && location.reload()).catch(open) : open()), 2500); };
+      w.onclose = (e) => { if (dead) return; quiet(); up((o) => ({ on: false, awake: false, dancing: false, ask: null, lights: {}, note: o.moved ? o.note : "Dhruv isn't running. Start him again from the desktop." })); if (!w.moved && e) timer = setTimeout(() => (location.protocol === "http:" ? fetch("/").then((r) => r.ok && location.reload()).catch(open) : open()), 2500); };
       w.onmessage = ({ data }) => {
         if (data instanceof ArrayBuffer) return play(data);
         const m = JSON.parse(data);
         if (m.type === "hello") up({ info: m });
         else if (m.type === "lists") up((o) => ({ lists: m, info: o.info && { ...o.info, spent: m.spent } }));
-        else if (m.type === "awake") { if (m.on) chime(); up({ awake: m.on, ...(m.on ? {} : { heard: "", said: "", mode: "idle" }) }); }
+        else if (m.type === "awake") { if (m.on) chime(); lowerSound(m.on); up({ awake: m.on, ...(m.on ? {} : { heard: "", said: "", mode: "idle" }) }); }
         else if (m.type === "teach") up({ teach: m });
+        else if (m.type === "health") up({ health: m.list });
+        else if (m.type === "dance") up({ dancing: m.on });
+        else if (m.type === "tape") up({ tape: m.on });
+        else if (m.type === "quietly") up({ forced: true }); // Quiet hours: he shows his words instead.
+        else if (m.type === "open") up({ tab: { name: m.tab, at: Date.now() } });
+        else if (m.type === "noise") { if (!m.sound || m.sound === "stop") stopSound(); else playSound(audio().c, m.sound, m.minutes); }
+        else if (m.type === "nextMic") { const t = mic.current?.now?.stream.getAudioTracks()[0]; if (t) navigator.mediaDevices.enumerateDevices().then((l) => { passOver(t.label.replace(/^(?:Default|Communications) - /, "")); if (pickMic(l)) { micOff(); micOn(); } }).catch(() => {}); }
         else if (m.type === "state") up({ mode: m.state });
-        else if (m.type === "heard") up({ heard: m.text, said: "", typed: false });
+        else if (m.type === "heard") up({ heard: m.text, said: "", typed: false, forced: false });
         else if (m.type === "say") up({ said: m.text, mode: "idle" });
         else if (m.type === "ask") up({ ask: m.ask });
         else if (m.type === "said") { if (out.current) { out.current.done = true; if (!out.current.live.size) speaking(false); } }
@@ -85,17 +96,19 @@ export function useDhruv() {
     };
     open();
     return () => { dead = true; clearTimeout(timer); ws.current?.close(); };
-  }, [chime, micOff, play, quiet, speaking, up]);
+  }, [audio, chime, micOff, micOn, play, quiet, speaking, up]);
   useEffect(() => { let was; try { was = localStorage.getItem("mic"); } catch { /* first visit */ } if (s.on && was && !mic.current?.now) navigator.permissions?.query({ name: "microphone" }).then((p) => p.state === "granted" && micOn()).catch(() => {}); }, [s.on, micOn]);
   /* In the background app: listen from the start, and obey the tray. */
   useEffect(() => { if (shell && s.on) shell.setup().then((x) => x.welcome || micOn()); }, [s.on, micOn]); // Before the welcome is finished, the microphone stays off.
   again.current = { on: micOn, off: micOff, send };
   /* Earphones came or went: move to the microphone Windows now uses. */
-  useEffect(() => { const md = navigator.mediaDevices; if (!md?.addEventListener) return; let t; const look = () => { clearTimeout(t); t = setTimeout(async () => { const m = mic.current?.now; if (!m) return; const now = micNow(await md.enumerateDevices().catch(() => [])); if (now && now !== m.now && mic.current.now === m) { micOff(); micOn(); } }, 1200); }; md.addEventListener("devicechange", look); return () => { clearTimeout(t); md.removeEventListener("devicechange", look); }; }, [micOn, micOff]);
+  useEffect(() => { const md = navigator.mediaDevices; if (!md?.addEventListener) return; let t, outs = null; const plugged = async () => { const l = (await md.enumerateDevices().catch(() => [])).filter((d) => d.kind === "audiooutput" && !["default", "communications"].includes(d.deviceId)).map((d) => d.label); if (outs && l.some((x) => !outs.includes(x))) send({ type: "plugged" }); outs = l; }; plugged(); const look = () => { clearTimeout(t); t = setTimeout(async () => { plugged(); forgive(); const m = mic.current?.now; if (!m) return; const now = micNow(await md.enumerateDevices().catch(() => [])); if (now && now !== m.now && mic.current.now === m) { micOff(); micOn(); } }, 1200); }; md.addEventListener("devicechange", look); return () => { clearTimeout(t); md.removeEventListener("devicechange", look); }; }, [micOn, micOff, send]);
   useEffect(() => { shell?.mic(s.mic); }, [s.mic]);
-  useEffect(() => { if (!shell) return; const off = [shell.onMic((on) => (on ? micOn() : micOff())), shell.onWake(() => { micOn(); send({ type: "wake" }); })]; return () => off.forEach((f) => f()); }, [micOn, micOff, send]);
+  useEffect(() => { if (!shell) return; const off = [shell.onMic((on) => (on ? micOn() : micOff())), shell.onWake(() => { micOn(); send({ type: "wake" }); }), shell.onAgain(() => { if (mic.current?.now) { micOff(); micOn(); } })]; /* The laptop woke up: its old sound line may be dead. */ return () => off.forEach((f) => f()); }, [micOn, micOff, send]);
   const clearNote = useCallback(() => up({ note: "" }), [up]);
+  const tell = useCallback((note) => up({ note }), [up]), seen = useCallback((on) => up((o) => ({ lights: { ...o.lights, camera: on } })), [up]);
   const say = useCallback((text) => { audio().c.resume(); up({ heard: text, said: "", note: "", typed: true }); send({ type: "text", text }); }, [audio, send, up]);
   const stop = useCallback(() => { quiet(); send({ type: "stop" }); up({ ask: null, mode: "idle" }); }, [quiet, send, up]);
-  return { ...s, send, say, stop, micOn, micOff, level, clearNote };
+  const fix = useCallback((was, now) => { up({ heard: now, said: "", typed: true }); send({ type: "fix", was, now }); }, [send, up]);
+  return { ...s, fix, send, say, stop, micOn, micOff, level, bars, clearNote, tell, seen };
 }

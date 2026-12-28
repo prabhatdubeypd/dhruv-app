@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS talk(id INTEGER PRIMARY KEY, at INTEGER, who TEXT, te
 CREATE TABLE IF NOT EXISTS fact(id INTEGER PRIMARY KEY, at INTEGER, text TEXT UNIQUE);
 CREATE TABLE IF NOT EXISTS item(id INTEGER PRIMARY KEY, at INTEGER, kind TEXT, text TEXT, due INTEGER, repeat TEXT, done INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS contact(id INTEGER PRIMARY KEY, name TEXT UNIQUE COLLATE NOCASE, phone TEXT, email TEXT);
+CREATE TABLE IF NOT EXISTS thing(id INTEGER PRIMARY KEY, at INTEGER, kind TEXT, name TEXT, data TEXT);
 CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY, at INTEGER, action TEXT, detail TEXT, result TEXT);
 CREATE TABLE IF NOT EXISTS spend(month TEXT PRIMARY KEY, usd REAL DEFAULT 0, asks INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS setting(key TEXT PRIMARY KEY, value TEXT);
@@ -30,7 +31,8 @@ export const run = (sql, ...a) => q(sql).run(...a);
 export const close = () => { cache.clear(); db.close(); };
 
 export const DEFAULTS = {
-  saveTalk: true, brain: "auto", monthlyLimit: 2, ollamaModel: "", onlineReadsPrivate: false, city: "", hearing: "laptop", nameHeard: [], subtitles: false, voice: "natural", clap: true, whistle: true, botName: "Dhruv",
+  saveTalk: true, brain: "auto", monthlyLimit: 2, ollamaModel: "", onlineReadsPrivate: false, city: "", hearing: "laptop", nameHeard: [], subtitles: false, voice: "natural", clap: true, whistle: true, botName: "Dhruv", callMe: "", speaker: 6,
+  fixes: {}, pace: 1, talk: "normal", mood: "calm", musicApp: "", quietFrom: "", quietTo: "", quietHow: "soft", onlyMe: false, clipHistory: false, breaks: 0, guest: false, sites: [], setups: {}, mySkills: {}, templateFolder: "", business: "", homeUrl: "", look: "gold", shape: "rings", dance: false, handSigns: false, subSize: "normal", subPlace: "bottom", updates: true,
   onlineUrl: "", onlineModel: "", emailUser: "", imapHost: "imap.gmail.com", smtpHost: "smtp.gmail.com",
   browser: "", routines: { "work mode": ["open visual studio code", "open brave", "open spotify"] },
 };
@@ -49,7 +51,15 @@ const month = () => { const d = new Date(); return `${d.getFullYear()}-${String(
 export const spent = () => get("SELECT usd,asks FROM spend WHERE month=?", month()) || { usd: 0, asks: 0 };
 export const addSpend = (usd, asks = 1) => run("INSERT INTO spend VALUES(?,?,?) ON CONFLICT(month) DO UPDATE SET usd=usd+excluded.usd,asks=asks+excluded.asks", month(), usd, asks);
 
-export function addTalk(who, text) { if (settings().saveTalk && text) run("INSERT INTO talk(at,who,text) VALUES(?,?,?)", Date.now(), who, text); }
+/* Everything else he keeps: spending, clients, birthdays. `data` is what belongs to it. */
+export const things = (kind) => all("SELECT * FROM thing WHERE kind=? ORDER BY id", kind).map((t) => ({ ...t, ...JSON.parse(t.data || "{}") }));
+export const addThing = (kind, name, data = {}) => +run("INSERT INTO thing(at,kind,name,data) VALUES(?,?,?,?)", Date.now(), kind, name, JSON.stringify(data)).lastInsertRowid;
+export const setThing = (id, data) => run("UPDATE thing SET data=? WHERE id=?", JSON.stringify(data), id);
+export const dropThing = (id) => run("DELETE FROM thing WHERE id=?", id);
+/** True the first time it is asked with this value, such as today's date. */
+export function first(name, value) { const o = things("stamp").find((t) => t.name === name); if (o?.v === value) return false; o ? setThing(o.id, { v: value }) : addThing("stamp", name, { v: value }); return true; }
+
+export function addTalk(who, text) { if (settings().saveTalk && !settings().guest && text) run("INSERT INTO talk(at,who,text) VALUES(?,?,?)", Date.now(), who, text); }
 export const recentTalk = (n = 8) => all("SELECT id,at,who,text FROM talk ORDER BY id DESC LIMIT ?", n).reverse();
 export const addFact = (text) => run("INSERT OR IGNORE INTO fact(at,text) VALUES(?,?)", Date.now(), text.trim());
 export const log = (action, detail, result) => run("INSERT INTO log(at,action,detail,result) VALUES(?,?,?,?)", Date.now(), action, String(detail).slice(0, 400), String(result).slice(0, 400));

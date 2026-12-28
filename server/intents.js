@@ -1,4 +1,5 @@
 import { latin, score, lev, sound, norm } from "./match.js";
+import { rules, WHOLE } from "./rules.js";
 
 /* Everyday commands, understood without any AI. English, Hindi and Hinglish.
    Hindi is matched by its sound in English letters, then the person's own words are put back. */
@@ -13,8 +14,10 @@ const HAI = "(?: hai| hain)?", TELL = "(?: batao| bata do| sunao| suna do)?", TA
 const SAY_ME = "(?:tumhen?|tumko|tujhe|apko|aapko)";
 const LAP = "(?:laptop|la[iy]?patop|computer|kampyutar)";
 const RULES = [
+  ...rules(R, { DO, TELL, HAI }),
   R(`(?:from now on )?(?:i(?:'ll| will| want to| would like to|'d like to)|can i|let me) (?:call|name) you (.+?)(?: from now on)?|(?:change|set) your name to (.+)|(?:your (?:new )?name is(?: now)?|call yourself|rename yourself(?: to)?|you are now) (?!what\\b)(.+)|main? ${SAY_ME} (.+?) (?:bulaunga|bulaungi|bulaoonga|kahunga|kahungi|bolunga|bolungi)|(?:tumhara|apka|aapka|tera) (?:naya )?na+m (?:ab se |ab |aj se )?(?!kya\\b)(.+?) (?:hai|hoga|rahega|rakh(?:ta|ti)? ?(?:do|raha|rahi|hun|hoon|dete hain)?.*)`, "rename_me", (g) => ({ name: g(1) || g(2) || g(3) || g(4) || g(5) })),
-  R("(?:please |from now on |you can |just )*call me (?!when|later|back|if|at\\b|in\\b|on\\b|a\\b|an\\b|tomorrow|now)([\\w]+(?: [\\w]+)?)", "my_name", (g) => ({ name: g(1) })),
+  R("(?:please |from now on |you can |just )*(?:call|address) me (?:as )?(?!when|later|back|if|at\\b|in\\b|on\\b|a\\b|an\\b|tomorrow|now)(.{2,60})|(?:ap |tum |tu )?(?:mujhe|mujhko) (.{2,60}?) (?:bulao|bulaya karo|bulaiye|kaho|kaha karo|kah kar bulao|keh kar bulao)", "call_me", (g) => ({ names: g(1) || g(2) })),
+  R("(?:go on|carry on|continue|keep going|and then what)|(?:haan |ha )?(?:age|aage) (?:bolo|batao|bolte raho|bataiye|boliye)|(?:bolte raho|jari rakho)", "go_on"),
   R("(?:when|whenever|if) i say (.+?),? (?:then |you should |you |please )*((?:open|close|play|set|turn|start|mute|unmute|take|show|tell|read|put|volume|brightness|lock|pause|focus|remind|minimi[sz]e|maximi[sz]e|check|good|whats|what|how) ?.*)|(?:jab )?main? (.+?) (?:bolun|bolu|kahun|kahu) (?:to|tab) (.+)", "routine_add", (g) => ({ name: g(1) || g(3), steps: g(2) || g(4) })),
   R("(?:make|create|add)(?: a| new)* routine (?:called |named )?(.+?) (?:to|that|which|with) (.+)", "routine_add", (g) => ({ name: g(1), steps: g(2) })),
   R("(?:whats|what are|list|show|tell me)(?: me)?(?: my| the| your)* routines|(?:mere )?routines? (?:batao|dikhao)", "routines"),
@@ -57,7 +60,7 @@ const RULES = [
   R("(?:v[a-z]*i|wi)[ -]?(?:ph|f)[a-z]*i(?: ko)? (on|off|band|chalu)" + DO, "radio", (g, l) => ({ which: "wifi", on: /on|chalu/.test(l(1)) })),
   R("(?:gana|gane|music|song)(?: ko)? (?:roko|rok do|band)" + DO, "media", () => ({ action: "pause" })),
   R("(?:aga?la|next) (?:gana|song)" + "(?: chalao| lagao| bajao)?", "media", () => ({ action: "next" })), R("(?:pich+h?a?la|previous) (?:gana|song)(?: chalao| lagao| bajao)?", "media", () => ({ action: "previous" })),
-  R("(.+?) (?:ka )?(?:gana|gane|song) (?:chalao|chala do|lagao|laga do|bajao|baja do|sunao|play karo)", "play", (g) => ({ query: g(1), where: "youtube" })),
+  R("(.+?) (?:ka )?(?:gana|gane|song) (?:chalao|chala do|lagao|laga do|bajao|baja do|sunao|play karo)", "play", (g) => ({ query: g(1), where: "" })),
   R(`(?:aj ki |aj ka |taza )?(?:khabaren|khabren|khabar|samachar|news|nyuz)${TELL}(?: kya hai)?`, "news", () => ({ topic: "" })),
   R("(?:please )?(?:show|turn on|enable|start|give)(?: me)?(?: the| your)? ?(?:subtitles?|captions?|sabt[a-z]*tl?|sabat[a-z]*l)(?: on)?|(?:subtitles?|captions?|sabt[a-z]*tl?|sabat[a-z]*l) (?:on|dikhao|chalu|show|lagao)" + DO, "subtitles", () => ({ on: true })),
   R("(?:hide|turn off|disable|stop|remove)(?: the| your)? ?(?:subtitles?|captions?|sabt[a-z]*tl?|sabat[a-z]*l)(?: off)?|(?:subtitles?|captions?|sabt[a-z]*tl?|sabat[a-z]*l) (?:off|band|hatao|chhupao|mat dikhao)" + DO, "subtitles", () => ({ on: false })),
@@ -125,12 +128,12 @@ const RULES = [
 
   R("(?:remember|yaad rakho|yad rakho|yaad rakhna|yad rakhna)(?: that| ki)? (.+)", "remember", (g) => ({ fact: g(1) })),
   R("(my city is .+)", "remember", (g) => ({ fact: g(1) })),
-  R("(?:no )?(?:my name is|call me) ([\\w]+(?: [\\w]+)?)(?: (?:and )?not .+)?|mera nam ([\\w]+(?: [\\w]+)?) hai", "my_name", (g) => ({ name: g(1) || g(2) })),
+  R("(?:no )?(?:my name is) ([\\w]+(?: [\\w]+)?)(?: (?:and )?not .+)?|mera nam ([\\w]+(?: [\\w]+)?) hai", "my_name", (g) => ({ name: g(1) || g(2) })),
   R("forget (?:about |that |everything about )?(.+)|(.+) (?:bhool jao|bhul jao)", "forget", (g) => ({ about: g(1) || g(2) })),
   R("what do you (?:know|remember)(?: about me)?|(?:mere baare me|mere bare men) kya (?:pata|jante) (?:hai|ho)", "what_you_know"),
   R("what did (?:we|i) (?:talk|speak|discuss|say)(?: about)?(?: (.+))?|(?:kal )?(?:hamne|humne) kya baat ki(?: thi)?", "past_talk", (g) => ({ about: (g(1) || "yesterday").replace(/^about /i, "") })),
 
-  R("(?:play|chalao|bajao) (.+?)(?: on (youtube|spotify))?|(.+?) (?:gaana |gana )?(?:bajao|baja do|play karo)", "play", (g) => ({ query: g(1) || g(3), where: (g(2) || "youtube").toLowerCase() })),
+  R("(?:play|chalao|bajao) (.+?)(?: on (youtube|spotify))?|(.+?) (?:gaana |gana )?(?:bajao|baja do|play karo)", "play", (g) => ({ query: g(1) || g(3), where: (g(2) || "").toLowerCase() })),
   R("(pause|resume|next|previous|skip)(?: (?:the |this )?(?:song|music|video|track))?|(?:agla|next) (?:gaana|gana)|(?:gaana|gana|music) (?:roko|band)" + DO, "media", (g, l) => ({ action: { resume: "play", skip: "next" }[l(1)] || l(1) || "next" })),
   R("(?:search|google|look up)(?: for| google for)? (.+?)(?: on google)?|(.+?) (?:search|sarch|khojo|dhundo)" + DO, "web_search", (g) => ({ query: g(1) || g(2) })),
   R("(?:read|explain|summari[sz]e)(?: this)? (?:page|site|website) (\\S+)", "read_page", (g) => ({ url: g(1) })),
@@ -213,7 +216,7 @@ export function wake(text) {
   return null;
 }
 /** The request that follows a misheard name: the longest ending that is a command. */
-export function afterName(text) { const w = clean(text).split(" "); for (let i = 1; i < Math.min(w.length, 7); i++) { const r = w.slice(i).join(" "), c = commands(r); if (c && c.some((x) => x.tool !== "small_talk" && x.tool !== "sum")) return r; } return ""; }
+export function afterName(text) { const w = clean(text).split(" "); for (let i = 1; i < Math.min(w.length, 7); i++) { const r = w.slice(i).join(" "), c = commands(r); if (c && c.some((x) => !/^(?:small_talk|sum|relax|cricket|health|undo|personality)$/.test(x.tool))) return r; } return ""; }
 /** English ears turn "ध्रुव" into words like "Draw a" or "Drift". Worth hearing once more as Hindi. */
 export const maybeHindi = (text) => mineRe ? sound(text.trim().split(/\s+/)[0] || "")[0] === sound(mine)[0] : /^\W*(?:hey |he |ok |the |a )?(?:d|dh|t|th)r[a-z]*\b/i.test(text.trim());
 /** His name was heard as a sound at the start. The words only have to agree that it wasn't ordinary talk, like "she drew a picture". */
@@ -227,17 +230,18 @@ export function called(text) {
 }
 /** What the person really wrote, with its commas, question marks and signs, for words that go to someone else. */
 function asWritten(text, part) {
-  const src = text.trim().split(/\s+/), all = src.map((w) => clean(w)), want = part.split(" ");
-  for (let i = src.length - 1; i >= 0; i--) if (all[i] && all.slice(i).filter(Boolean).join(" ") === part) return src.slice(i).join(" ").replace(/^["“,:]+|["”]+$/g, "");
+  const src = text.trim().split(/\s+/), all = src.map((w) => clean(digits(w))), want = part.split(" ");
+  for (let i = src.length - 1; i >= 0; i--) for (let j = src.length; all[i] && j > i; j--) if (all.slice(i, j).filter(Boolean).join(" ") === part) return src.slice(i, j).join(" ").replace(/^["“,:]+|["”,]+$/g, "");
   return want.length ? part : "";
 }
+const digits = (t) => t.replace(/(\d),(?=\d{2,3}(?!\d))/g, "$1"); // "20,000" is one number.
 export function rule(text) {
-  const x = sounded(text.replace(/^(?:can you |could you |will you |please )+/i, "").replace(/ please[.!]?$/i, "").replace(/^(.*\bcall .+?) (?:on|in|now)[.!]?$/i, "$1"));
+  const x = sounded(digits(text).replace(/^(?:can you |could you |will you |please )+/i, "").replace(/ please[.!]?$/i, "").replace(/^(.*\bcall .+?) (?:on|in|now)[.!]?$/i, "$1"));
   for (const [re, tool, args] of RULES) {
     const m = re.exec(x.s);
     if (!m) continue;
     const g = (i) => (m.indices[i] ? x.raw(m.indices[i]) : undefined), l = (i) => m[i];
-    const a = args(g, l); for (const k of ["text", "request", "fact"]) if (a[k]) a[k] = asWritten(text, a[k]);
+    const a = args(g, l, text); for (const k of ["text", "request", "fact", "details", "items", "topics", "value"]) if (a[k]) a[k] = asWritten(text, a[k]);
     return { tool, args: a };
   }
   return null;
@@ -257,7 +261,7 @@ export function nameFrom(t) {
   const x = String(t).trim().replace(/[.!?।,"“”]+/g, " ").replace(/\s+/g, " ").trim();
   if (/^(?:skip(?: it)?|no(?: thanks| thank you)?|later|nothing|not now|nahi|baad me(?:in)?|नहीं|बाद में|रहने दो)$/i.test(x)) return "";
   const m = /^(?:(?:hi|hello|ok|okay|well|um|हाँ|हां) )*(?:(?:you can |please |just )*call me|my name(?: is|'s|’s)|(?:i am|i'm|i’m|it's|it’s|this is)|mera na+m|(?:aap )?mujhe|मेरा नाम|(?:आप )?मुझे)\s+(.+?)(?:\s+(?:please|hai|है|bulao|bulaiye|bula sakte ho|kaho|bolo|kehna|बुलाओ|बुलाइए|कहो|कहिए|बोलो|कहना|कहकर बुलाओ))*$/i.exec(x), n = (m ? m[1] : x).trim();
-  if (n.split(" ").length > (m ? 4 : 3) || n.length > 40 || !/\p{L}/u.test(n)) return null;
+  if (n.split(" ").length > (m ? 7 : 3) || n.length > 60 || !/\p{L}/u.test(n)) return null;
   if (!m && commands(x)) return null;
   return n.replace(/(^|\s)([a-z])/g, (_, a, b) => a + b.toUpperCase());
 }
@@ -279,7 +283,7 @@ export const isSleep = (t) => /^(?:go ?to (?:sleep|slip|slee[pv]e?)|sleep|good ?
 /* Whole songs and players: "open YouTube and play any song" is one wish, and "play" is often misheard as "clay" or "place". */
 const ANY = /^(?:(?:any|eni|eny|some|a|the|koi|koi bhi|kuch|kuchh|ek)\b ?)*(?:good |nice |random |achh?[ai] ?)*(?:songs?|music|gan[ae]|gane|something|sang|song)?$/;
 function player(text) {
-  const x = S(text).replace(/[.]/g, ""), own = (g) => { const w = clean(text).split(" "), i = x.lastIndexOf(g), a = x.slice(0, i).split(" ").length - 1; return i < 0 ? g : w.slice(a, a + g.split(" ").length).join(" "); }, put = (g, where) => ({ tool: "play", args: { query: ANY.test(S(g)) ? "" : own(g.trim()), where: where || "youtube" } });
+  const x = S(text).replace(/[.]/g, ""), own = (g) => { const w = clean(text).split(" "), i = x.lastIndexOf(g), a = x.slice(0, i).split(" ").length - 1; return i < 0 ? g : w.slice(a, a + g.split(" ").length).join(" "); }, put = (g, where) => ({ tool: "play", args: { query: ANY.test(S(g)) ? "" : own(g.trim()), where: where || "" } });
   let m = x.match(/^(?:open|opan|opn|launch|start) (?:up )?(youtube|yutyub|yutyoob|yutub|you tube|spotify|spotiphai|spotifai) (?:(?:and|end|en|an|n|aur|to|on|then|and then) )?(?:\S+ and )?(?:play|clay|place|pley|ple|plays?|chalao) (.+)$/); if (m) return put(m[2], /^s/.test(m[1]) ? "spotify" : "youtube");
   m = x.match(/^(youtube|yutyub|yutub|spotify|spotiphai)(?: ko)? (?:kholo|khol|open|chalu)(?: karo| kar do| do)? (?:aur|or|and) (.+?) (?:chalao|chala do|bajao|baja do|lagao|laga do|play karo|sunao)$/); if (m) return put(m[2].replace(/ (?:gana|gane|song)$/, ""), /^s/.test(m[1]) ? "spotify" : "youtube");
   m = x.match(/^(?:play|clay|place|pley) ((?:any|some|a|the)(?: \S+)? (?:song|songs|music)|music|songs?)(?: on (youtube|spotify))?$/); if (m) return put(m[1], m[2]);
@@ -288,13 +292,26 @@ function player(text) {
 }
 /** A command the laptop's own ears can be trusted with: no names in it that could be misheard. */
 export const plainCommand = (t) => { const c = commands(t); return !!c && c.every((x) => /^(?:media|set_volume|get_volume|mute|time|battery|screenshot|set_brightness|small_talk|show_desktop|list_windows|lock_laptop|subtitles|say_again|copy_answer|read_copied|storage|whats_slow|internet_check|routines|reminders|notes|todos|calendar|morning)$/.test(x.tool) || (x.tool === "OPEN" && /^(?:youtube|gmail|google|whatsapp|chrome|google chrome|spotify|instagram|notepad|calculator|settings|netflix|brave|github|chatgpt)$/i.test(x.args.name)) || (x.tool === "play" && !x.args.query)); };
+const START = /^(?:(?:यार|अरे|भाई|अच्छा|ज़रा|जरा|yaar|yar|arre|arey|bhai|ach+ha|zara|um+|uh+|hmm+|well)[,\s]+)+(?=\S)/iu; // Words people say before the request.
+/* "Open YouTube, play Kesariya and dance": the dance comes after the rest. "Dance to the song that's playing" needs no new song. */
+const DANCE = "(?:(?:start |now |please )*(?:dance|dancing|vibe|vibing)|(?:dance|dans)(?: (?:karo|karna|kar|karke|shuru karo|start karo|dikhao))+|na+ch?o)(?: (?:to|on|with|for) (?:it|that|this|me|the (?:song|music|beat)|this song|that song))?(?: (?:too|also|please|now|bhi))?";
+const NOW = "(?:(?:the |this |that |my |current |same |whatever |whats |what is |what |any |youtube |song |songs |music |video |sound |beat |tune |gana |gane |is |iss |us |ye |yeh |jo |bhi |chal |raha |hai |its |im |i am |i |you |are |playing |play |played |being |on |in |browser |laptop |right |now |here |already |running |thats |which |from |background )*)";
+const TAIL = new RegExp(`^(.+?)[ ,]+(?:(?:and|then|aur|or|phir|fir|end|also|start|now) )+${DANCE}$`), HERE = new RegExp(`^(?:(?:please|now|start|just|you) )*(?:dance|dancing|vibe|vibing) (?:to|on|with) ${NOW}$|^${NOW}(?:par|pe|per|pr) ${DANCE}$|^(?:i |im |ive |a |the |this |that |my )?(?:song|songs|music|video|gana|played|playing|started|put|opened)\\b.* (?:so |now |and |then |ab |to )*${DANCE}$`);
+function dancing(text) {
+  const x = S(text).replace(/[.,!?']/g, "").replace(/\s+/g, " ").trim(); if (!/danc|dans|vib|na+ch?o/.test(x) || /^(?:when|stop|dont|do not|remember|remind|search|how|what|why|tell|message|open .* dance (?:class|video))\b/.test(x)) return null;
+  const go = { tool: "dance", args: { on: true } }; if (HERE.test(`${x} `.trimEnd()) || HERE.test(`${x} `)) return [go];
+  const m = TAIL.exec(x); if (!m) return null; const words = clean(text).split(" "), head = words.slice(0, m[1].split(" ").length).join(" ").replace(/^(?:open|start) (?:and|then) /i, "");
+  const first = commands(head) || commands(head.replace(/^\S+ (?:and|then) /i, "")); return first ? [...first.filter((c) => c.tool !== "dance"), go] : null;
+}
 export function commands(text) {
-  const full = rule(text); if (full?.tool === "routine_add") return [full];
+  const d = dancing(text); if (d) return d;
+  text = text.trim().replace(START, "");
+  const full = rule(text); if (full && (full.tool === "routine_add" || WHOLE.test(full.tool))) return [full];
   const song = player(text); if (song) return [song];
   if (mineRe) { const w = text.trim().split(/\s+/), r = w.length > 1 && near(norm(w.at(-1))) && rule(w.slice(0, -1).join(" ")); if (r && (w.length > 2 || r.tool === "small_talk")) return [r]; }
   const whole = /^(?:open|launch|start|find)\b/i.test(clean(text)) && rule(text);
   if (whole && /^whatsapp_(?:call|send|open)$/.test(whole.tool)) return [whole];
-  const parts = clean(text).split(/ (?:and then|and|then|aur phir|aur|phir|और फिर|और|फिर) /i);
+  const parts = clean(digits(text)).split(/ (?:and then|and|then|aur phir|aur|phir|और फिर|और|फिर) /i);
   // "Read that, then put it in a file": a step that leans on the one before is a job for the brain.
   if (parts.length > 1 && parts.slice(1).some((p) => /\b(?:it|that|them|those|the (?:result|answer|summary|list)s?|usko|isko|use|unko)\b|उसको|उसे|इसे|इसको/i.test(p))) return null;
   if (parts.length > 1 && parts.length < 6) { const r = parts.map(rule); if (r.every(Boolean) && !/^(whatsapp_send|email_send|note|remember|type_text|ask_ai|make_file|remind)$/.test(r[0].tool)) return r; }

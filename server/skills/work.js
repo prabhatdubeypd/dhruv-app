@@ -17,8 +17,8 @@ export async function projects() {
   }
   return out;
 }
-const project = async (n) => { const p = best(n, await projects(), (x) => x.name, 0.6); if (!p) throw new Error(`I can't find a project called ${n}`); return p; };
-const git = (cwd, args) => new Promise((res) => { const c = spawn("git", args, { cwd, windowsHide: true, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } }); let o = ""; c.stdout.on("data", (d) => (o += d)); c.stderr.on("data", (d) => (o += d)); const t = setTimeout(() => c.kill(), 60000); c.on("error", () => { clearTimeout(t); res({ code: 1, out: "Git is not installed" }); }); c.on("close", (code) => { clearTimeout(t); res({ code, out: o.trim() }); }); });
+export const project = async (n) => { const p = best(n, await projects(), (x) => x.name, 0.6); if (!p) throw new Error(`I can't find a project called ${n}`); return p; };
+export const git = (cwd, args) => new Promise((res) => { const c = spawn("git", args, { cwd, windowsHide: true, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } }); let o = ""; c.stdout.on("data", (d) => (o += d)); c.stderr.on("data", (d) => (o += d)); const t = setTimeout(() => c.kill(), 60000); c.on("error", () => { clearTimeout(t); res({ code: 1, out: "Git is not installed" }); }); c.on("close", (code) => { clearTimeout(t); res({ code, out: o.trim() }); }); });
 const AI = { claude: (q) => `https://claude.ai/new?q=${q}`, chatgpt: (q) => `https://chatgpt.com/?q=${q}`, perplexity: (q) => `https://www.perplexity.ai/search?q=${q}`, gemini: () => "https://gemini.google.com/app", grok: (q) => `https://grok.com/?q=${q}`, copilot: () => "https://copilot.microsoft.com" };
 
 export default [

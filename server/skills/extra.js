@@ -1,13 +1,14 @@
 import { ps } from "../ps.js";
-import { settings, setSetting, run as sql } from "../store.js";
+import { settings, setSetting, run as sql, addFact } from "../store.js";
 import { win, windows } from "./laptop.js";
 import { rename, nameProblem, tidy } from "../name.js";
 import { best, norm } from "../match.js";
 import { rule, isYes, isNo, isStop } from "../intents.js";
-import { when } from "./daily.js";
+import { when, callsYou } from "./daily.js";
+import { splitTitles } from "../manner.js";
 
 /** The last thing he said, for "say that again" and "copy that". */
-export const last = { text: "" };
+export const last = { text: "", unsaid: "" };
 const num = (n) => (Math.abs(n) >= 100 ? Math.round(n) : +n.toFixed(2)).toLocaleString("en-IN");
 
 /* ---- numbers ---- */
@@ -67,6 +68,8 @@ const span = (ms) => { const s = Math.round(ms / 1000), m = Math.floor(s / 60); 
 const copied = async () => String((await ps("[string](Get-Clipboard -Raw)"))[0] || "").trim();
 
 export default [
+  { name: "call_me", desc: "Change how you address the user, like Sir or Boss. Several are fine", params: { names: "one or more, separated by commas, the main one first" }, run: async ({ names }) => { const l = splitTitles(names).map((x) => tidy(x).slice(0, 30)).filter(Boolean); if (!l.length) return { say: "What should I call you?" }; setSetting("callMe", l.join(", ")); if (!callsYou() && !/^(?:sir|madam|boss|bhai|master)$/i.test(l[0])) addFact(`My name is ${l[0]}`); return { say: `Of course, ${l[0]}.`, changed: true }; } },
+  { name: "go_on", hidden: true, desc: "Carry on with what was interrupted", params: {}, run: async () => { const t = last.unsaid; last.unsaid = ""; return { say: t || "That was all.", private: true }; } },
   { name: "rename_me", ask: true, desc: "Change what the user calls you, your own name", params: { name: "your new name" }, prepare: async (a) => { const n = tidy(a.name), bad = nameProblem(n); if (bad) throw new Error(bad); return { name: n }; }, confirm: (a) => `Should I answer to ${a.name} from now on?`, run: async ({ name }) => { const n = rename(name); return { say: `Done. From now on, call me ${n}.`, changed: true }; } },
   { name: "routine_add", desc: "Teach yourself a routine: one phrase that does several commands", params: { name: "the phrase", steps: "the commands, joined with 'and'" }, run: teach },
   { name: "routines", desc: "List the saved routines", params: {}, run: async () => { const k = Object.keys(settings().routines); return { say: k.length ? `Your routines are ${k.join(", ")}.` : "You have no routines yet." }; } },

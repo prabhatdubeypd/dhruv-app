@@ -7,8 +7,12 @@ import messages from "./messages.js";
 import work from "./work.js";
 import screen from "./screen.js";
 import extra from "./extra.js";
+import life from "./life.js";
+import studio from "./studio.js";
+import desk from "./desk.js";
+import mind from "./mind.js";
 
-export const SKILLS = new Map([...laptop, ...web, ...daily, ...files, ...messages, ...work, ...screen, ...extra].map((s) => [s.name, s]));
+export const SKILLS = new Map([...laptop, ...web, ...daily, ...files, ...messages, ...work, ...screen, ...extra, ...life, ...studio, ...desk, ...mind].map((s) => [s.name, s]));
 SKILLS.set("look_up", { name: "look_up", desc: "Look up live facts on the web and read the answer yourself", params: { question: "what to find out" }, run: async ({ question }) => {
   const t = (await webFacts(question).catch(() => null)) || (await news(question).catch(() => [])).join(". ");
   return t ? { data: t, outside: true, think: true } : { say: "I couldn't look that up right now." };

@@ -1,17 +1,52 @@
 import { useEffect, useRef, useState } from "react";
 import { makeFace } from "./holo.js";
+import { watchHands } from "./hands.js";
+import { musicBeat } from "./sounds.js";
 import { useDhruv, shell } from "./useDhruv.js";
 import Panel from "./Panel.jsx";
 import Welcome from "./Welcome.jsx";
 
+/** What he heard. In the open window it can be put right, and he learns from that. */
+function Heard({ text, fix }) {
+  const [v, set] = useState(null);
+  if (v === null) return <p className="heard">{text}{fix && <button type="button" onClick={() => set(text)}>Fix</button>}</p>;
+  return <form className="heard" onSubmit={(e) => { e.preventDefault(); if (v.trim() && v.trim() !== text) fix(text, v.trim()); set(null); }}><input autoFocus aria-label="What you really said" value={v} onChange={(e) => set(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); set(null); } }} /><button>That's right</button></form>;
+}
 export default function App() {
   const g = useDhruv(), canvas = useRef(null), stage = useRef(null), face = useRef(null), box = useRef(null);
   const [text, setText] = useState(""), [tab, setTab] = useState(null), [mini, setMini] = useState(false), [no3d, setNo3d] = useState(false), [full, setFull] = useState(!shell), [hint, setHint] = useState(!!shell);
-  const active = g.awake || g.speaking || g.mode === "thinking" || !!g.ask || (!!shell && (!!g.note || (hint && g.mic))), shown = full || active;
-  const { level } = g, [hello, setHello] = useState(false);
+  const active = g.awake || g.dancing || !!g.tape || g.speaking || g.mode === "thinking" || !!g.ask || (!!shell && (!!g.note || (hint && g.mic))), shown = full || active;
+  const { level, bars } = g, [hello, setHello] = useState(false);
   useEffect(() => { shell?.setup().then((s) => setHello(!!s.welcome)); }, []);
-  useEffect(() => { try { face.current = makeFace(canvas.current); face.current.state.level = level; } catch { setNo3d(true); } return () => face.current?.stop(); }, [level]);
-  useEffect(() => { if (face.current) Object.assign(face.current.state, { awake: g.awake || g.speaking, mode: g.mode === "thinking" ? "thinking" : g.awake && !g.speaking ? "listening" : "idle" }); }, [g.awake, g.speaking, g.mode]);
+  useEffect(() => { try { face.current = makeFace(canvas.current, { play: true }); Object.assign(face.current.state, { level, bars }); } catch { setNo3d(true); } return () => face.current?.stop(); }, [level, bars]);
+  useEffect(() => { if (face.current) Object.assign(face.current.state, { awake: g.awake || g.speaking || g.dancing, mode: g.mode === "thinking" ? "thinking" : g.awake && !g.speaking ? "listening" : "idle" }); }, [g.awake, g.speaking, g.dancing, g.mode]);
+  const { look, shape } = g.info?.settings || {};
+  useEffect(() => { if (face.current) Object.assign(face.current.state, { color: look || "gold", shape: shape || "rings", clear: !!shell && !full }); }, [look, shape, full, level]);
+  /* Over his body, the pop-up takes the mouse after a short rest, so he can be turned and zoomed. Elsewhere, clicks go to whatever is behind him. */
+  useEffect(() => {
+    if (!shell || full || !active) return; let mine = false, t = 0; const give = () => { clearTimeout(t); t = 0; if (mine) { mine = false; shell.mouse(false); } };
+    const move = (e) => { if (e.target.closest?.(".ask")) { clearTimeout(t); t = 0; mine = false; return; } const over = Math.hypot(e.clientX - innerWidth / 2, e.clientY - innerHeight / 2) < 190; if (over && !mine && !t) t = setTimeout(() => { t = 0; mine = true; shell.mouse(true); }, 350); else if (!over && !face.current?.held) give(); else if (mine && face.current?.held) g.send({ type: "stay" }); };
+    addEventListener("mousemove", move); return () => { removeEventListener("mousemove", move); give(); };
+  }, [full, active, g.send]);
+  /* The camera follows both hands, only while he is on the screen and only if it was turned on. */
+  const hands = !!g.info?.settings.handSigns && shown && !!g.info?.handsReady, asked = useRef(false); asked.current = !!g.ask;
+  useEffect(() => {
+    if (!hands) return; let off, gone = false, stayed = 0; shell?.camera(true); g.seen(true);
+    watchHands({ zoom: () => face.current?.zoom || 1, onMove: (m) => { const f = face.current; if (!f) return; if (m.zoom) f.zoomTo(m.zoom); if (m.pull != null) f.pullApart(m.pull); if (m.turn) f.turnBy(...m.turn); if (m.busy && Date.now() - stayed > 2000) { stayed = Date.now(); g.send({ type: "stay" }); } if (m.sign === "stop") g.stop(); else if (m.sign && asked.current) g.send({ type: "answer", yes: m.sign === "yes" }); } })
+      .then((f) => { if (gone) f(); else off = f; }).catch((e) => { if (!gone) { g.seen(false); g.tell(e.name === "NotAllowedError" ? "Windows is blocking the camera. Allow it in Settings, Privacy, Camera." : "I can't use the camera right now."); } });
+    return () => { gone = true; off?.(); g.seen(false); shell?.camera(false); };
+  }, [hands, g.send, g.stop, g.seen, g.tell]);
+  useEffect(() => { if (!shown) face.current?.reset(); }, [shown]);
+  const now = useRef(g); now.current = g;
+  /* He moves to the laptop's music, if that was turned on and he is on the screen. */
+  const dance = g.dancing || (!!g.info?.settings.dance && shown);
+  useEffect(() => { if (face.current) face.current.state.dance = g.dancing; }, [g.dancing, level]);
+  useEffect(() => { if (!dance) return; let m, gone = false; shell?.dance(true); musicBeat().then((x) => { if (gone) return x.stop(); m = x; if (face.current) face.current.state.beat = x.beat; }).catch(() => {});
+    /* When the sound ends, so does the dance. A song may need a moment to start, and there are short gaps between songs. */
+    let had = 0, hush = 0; const ear = setInterval(() => { if (!m || !now.current.dancing) { had = hush = 0; return; } if (now.current.speaking) return; if (m.loud()) { had++; hush = 0; } else if (++hush >= (had > 4 ? 12 : 60)) { had = hush = 0; now.current.send({ type: "danceOff" }); } }, 500);
+    return () => { clearInterval(ear); gone = true; if (face.current) face.current.state.beat = () => 0; m?.stop(); shell?.dance(false); }; }, [dance]);
+  useEffect(() => { if (g.tab) { setTab(g.tab.name); shell?.open(); g.send({ type: "lists" }); } }, [g.tab, g.send]);
+  useEffect(() => shell?.onType(() => setTimeout(() => box.current?.focus(), 80)), []);
   const { stop } = g;
   useEffect(() => { const k = (e) => { if (e.key === "Escape") stop(); if (e.key === "/" && !/INPUT|SELECT/.test(e.target.tagName)) { e.preventDefault(); box.current?.focus(); } }; addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, [stop]);
   useEffect(() => { if (face.current) face.current.state.shown = shown; }, [shown, level]);
@@ -33,26 +68,28 @@ export default function App() {
     w.addEventListener("pagehide", () => { c.style.cssText = ""; stage.current.prepend(c); face.current.moveTo(window); setMini(false); });
   }
   /* His words stay off the screen unless the user asked for subtitles, or typed instead of speaking. */
-  const subs = !!info?.settings.subtitles || (full && g.typed);
+  const subs = !!info?.settings.subtitles || (full && g.typed) || g.forced;
   const bot = info?.settings.botName || "Dhruv";
-  const status = !g.on ? "Offline" : g.speaking ? "Speaking" : g.mode === "thinking" ? "Thinking" : g.awake ? "Listening" : g.mic ? `Say “${bot}”` : "Microphone is off";
+  const { subSize, subPlace, guest } = info?.settings || {};
+  const status = !g.on ? "Offline" : g.tape === "type" ? "Typing what you say. Say “stop dictation”" : g.tape ? "Writing notes. Say “stop the notes”" : g.dancing && !g.speaking && g.mode !== "thinking" ? "Dancing. Say “stop dancing”" : g.speaking ? "Speaking" : g.mode === "thinking" ? "Thinking" : g.awake ? "Listening" : g.mic ? `Say “${bot}”` : "Microphone is off";
   return (
-    <main className={`app${g.awake ? " awake" : ""}${full ? "" : " pop"}${shown ? "" : " away"}${g.mode === "thinking" ? " thinking" : ""}${tab && !hello ? " open" : ""}${hello && full ? " hi" : ""}`}>
+    <main className={`app${g.awake ? " awake" : ""}${full ? "" : " pop"}${shown ? "" : " away"}${g.mode === "thinking" ? " thinking" : ""}${tab && !hello ? " open" : ""}${hello && full ? " hi" : ""}${subSize && subSize !== "normal" ? ` sub-${subSize}` : ""}${subPlace === "top" ? " sub-top" : ""}`}>
       <div className="stage" ref={stage}><canvas ref={canvas} aria-label="Dhruv: an orb of light" role="img" /></div>
       {no3d && <p className="flat">This browser can't show 3D, but Dhruv still works.</p>}
       <header>
         <h1>{bot}</h1>
-        <ul className="lights" aria-label="What is on">{[["Mic", g.mic], ["Screen", g.lights.screen]].map(([n, on]) => <li key={n} className={on ? "on" : ""}>{n} {on ? "on" : "off"}</li>)}</ul>
+        <ul className="lights" aria-label="What is on">{[["Mic", g.mic], ["Camera", g.lights.camera], ["Screen", g.lights.screen], ...(guest ? [["Guest mode", true]] : [])].map(([n, on]) => <li key={n} className={on ? "on" : ""}>{n} {on ? "on" : "off"}</li>)}</ul>
         <div className="tools">{"documentPictureInPicture" in window && !shell && !no3d && !mini && <button type="button" onClick={() => float().catch(() => {})}>Mini</button>}<button type="button" onClick={() => { setTab(tab ? null : "help"); if (!tab) g.send({ type: "lists" }); }}>{tab ? "Close" : "Notebook"}</button>{shell && <button type="button" onClick={() => { setTab(null); shell.close(); }}>Hide</button>}</div>
       </header>
       <section className="talk" hidden={hello && full}>
-        <div aria-live="polite" className="words">{subs && g.heard && <p className="heard">{g.heard}</p>}{subs && g.said && !g.ask && <p className="said">{g.said}</p>}</div>
+        <div aria-live="polite" className="words">{(subs || full) && g.heard && <Heard key={g.heard} text={g.heard} fix={full && !guest ? g.fix : null} />}{subs && g.said && !g.ask && <p className="said">{g.said}</p>}</div>
         {g.ask && <div className="ask" {...touch} role="alertdialog" aria-label="Dhruv needs your yes"><p>{g.ask}</p><div><button type="button" className="yes" onClick={() => g.send({ type: "answer", yes: true })}>Yes</button><button type="button" onClick={() => g.send({ type: "answer", yes: false })}>No</button></div></div>}
+        {g.tape && !full && <p className="note">{status}</p>}
         {g.note && <p className="note">{g.note}</p>}
         <form className="bar" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { g.say(text.trim()); setText(""); } }}>
           <button type="button" className={`mic${g.mic ? " on" : ""}`} aria-pressed={g.mic} onClick={g.mic ? g.micOff : g.micOn}>{g.mic ? "Mute" : "Start mic"}</button>
           <input ref={box} value={text} onChange={(e) => setText(e.target.value)} placeholder="Or type to him" aria-label="Type to Dhruv" />
-          {g.speaking || g.mode === "thinking" || g.ask ? <button type="button" onClick={g.stop}>Stop</button> : <button disabled={!text.trim()}>Send</button>}
+          {g.tape ? <button type="button" onClick={() => g.send({ type: "tapeOff" })}>Finish</button> : g.speaking || g.mode === "thinking" || g.ask ? <button type="button" onClick={g.stop}>Stop</button> : <button disabled={!text.trim()}>Send</button>}
         </form>
         <p className="status">{status}</p>
       </section>

@@ -17,6 +17,7 @@ for (const n of ["power", "whatsapp_send", "set_volume", "OPEN"]) { const s = SK
 store.run("INSERT INTO contact(name,phone,email) VALUES('Rahul','919999999999','')");
 const out = [], a = makeAgent((m) => out.push(m)), said = () => out.filter((m) => m.type === "say").at(-1).text;
 
+const { dice } = await import("../server/manner.js"); dice.roll = () => 0; // Always his plain wording here.
 test("risky things wait for a yes", async () => {
   await a.handle("shut down"); assert.equal(ran.length, 0); assert.ok(a.waiting); assert.match(said(), /Shut down the laptop/);
   await a.handle("no"); assert.equal(ran.length, 0); assert.ok(!a.waiting);
