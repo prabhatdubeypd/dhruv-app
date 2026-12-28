@@ -1,6 +1,6 @@
 import test, { after } from "node:test"; import assert from "node:assert/strict"; import { mkdtempSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
 process.env.DHRUV_DATA = mkdtempSync(join(tmpdir(), "dhruv-")); const store = await import("../server/store.js"); after(() => store.close());
-const { makeListener } = await import("../server/listen.js"), { trailing, isHmm, sounds, nameFrom, isSleep, commands, plainCommand } = await import("../server/intents.js"), { makeClaps, makeWhistle } = await import("../server/clap.js");
+const { makeListener } = await import("../server/listen.js"), { trailing, isHmm, sounds, nameFrom, isSleep, commands, plainCommand, wake } = await import("../server/intents.js"), { makeClaps, makeWhistle } = await import("../server/clap.js");
 const nap = (ms) => new Promise((r) => setTimeout(r, ms)), CHUNK = new Float32Array(1600);
 /** A pretend room. say() is a spoken piece: `ms` long, then the words come out. */
 function room({ slow = 0 } = {}) {
@@ -42,3 +42,16 @@ test("a whistle wakes him, and the next one sends him to sleep", async () => { c
 test("faint noise and a TV that sounds like his name don't use up the online ears", async () => { const x = room(); x.L.stay(); await x.say(""); assert.equal(x.online || 0, 0);
   let online = 0; const out = [], L = makeListener({ send() {}, agent: { waiting: false, lang: "en", halt() {}, forget() {}, handle: async () => {} }, makeCutter: () => ({ push: () => out.splice(0), get talking() { return false; }, reset() {} }), hear: async () => ({ text: "some words from the TV", lang: "en" }), hearHindi: async () => null, named: () => true, hearOnline: async () => { online++; return { text: "some words from the TV", sure: true }; }, aloud() {}, hushVoice() {}, greet() {}, bye() {} });
   for (let i = 0; i < 8; i++) { out.push(new Float32Array(32000)); L.push(CHUNK); await L.idle(); } assert.equal(online, 3); });
+
+test("typing, clicks and things put on the desk are not claps", () => {
+  const taps = (gap, amp, tau, sec = 60) => { const p = []; for (let t = 0.3; t < sec - 0.3; t += gap * (0.6 + Math.random() * 0.8)) p.push([t, amp * (0.5 + Math.random() * 0.5), tau]); return room2(p, sec); };
+  assert.equal(count(taps(0.15, 0.25, 0.006)), 0); assert.equal(count(taps(0.35, 0.3, 0.003)), 0); let n = 0; for (let k = 0; k < 3; k++) n += count(taps(0.5, 0.25, 0.006)); assert.ok(n <= 1, `slow typing: ${n}`); n = 0; for (let k = 0; k < 3; k++) n += count(taps(1.2, 0.5, 0.012)); assert.ok(n <= 4, `things on the desk: ${n}`);
+});
+test("other spellings of a real call still count", () => { for (const t of ["द्रुभ यूट्यूब खोलो", "drosuno", "wake up drov"]) assert.ok(wake(t), t); for (const t of ["true", "Drew", "through the door", "drop it"]) assert.ok(!wake(t), t); });
+test("a bell or a phone chime is not a whistle", () => { for (const [hz, tau] of [[1000, 0.15], [1500, 0.3], [2000, 0.5]]) { const f = noise(R * 3, 0.002); for (let i = 0; i < R * 1.5; i++) f[R + i] += Math.sin((2 * Math.PI * hz * i) / R) * 0.25 * Math.exp(-i / (R * tau)); assert.equal(blown(f), 0, `${hz}`); } });
+test("a word that only sounds like his name doesn't open him", async () => {
+  for (const [q, h, want] of [["Drew", "drew", 0], ["True.", "tru", 0], ["through", "throue", 0], ["Group", "gr", 0], ["Drop", "drop", 0], ["Druff", "druv", 1], ["Draft.", "droug", 1], ["Drift", "druve", 1], ["Hey, Drew.", "hey druve", 1], ["Wake up to roof.", "wake up drov", 1], [null, "druv", 1], [null, "देहोप", 0]]) {
+    let greets = 0; const sent = [], out = [], L = makeListener({ send: (m) => sent.push(m), agent: { waiting: false, lang: "en", halt() {}, forget() {}, handle: async () => {} }, makeCutter: () => ({ push: () => out.splice(0), get talking() { return false; }, reset() {} }), hear: async () => ({ text: q || h, lang: q ? "en" : "hi" }), hearQuick: async () => q, hearHindi: async () => h, named: () => true, hearOnline: async () => null, aloud() {}, hushVoice() {}, greet: () => greets++, bye() {} });
+    out.push(new Float32Array(9000)); L.push(CHUNK); await L.idle(); assert.equal(greets, want, `${q} / ${h}`); if (!want) assert.ok(!sent.some((m) => m.type === "awake"), `${q} opened him`);
+  }
+});

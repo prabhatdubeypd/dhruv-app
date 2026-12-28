@@ -156,7 +156,7 @@ else {
     const mine = (u) => { try { return new URL(u).origin === HOME; } catch { return false; } };
     session.defaultSession.setPermissionRequestHandler((w, what, done, d) => done((what === "display-capture" && music && mine(d.requestingUrl || w.getURL())) || what === "media" && mine(d.requestingUrl || w.getURL()) && (cam || !(d.mediaTypes || []).includes("video"))));
     session.defaultSession.setDisplayMediaRequestHandler((r, done) => (music && r.frame && mine(r.frame.url) ? done({ video: r.frame, audio: "loopback" }) : done({}))); // For moving to music: the picture is only his own page, never the screen.
-    session.defaultSession.setPermissionCheckHandler((w, what, origin) => what === "media" && mine(origin));
+    session.defaultSession.setPermissionCheckHandler((w, what, origin) => ["media", "speaker-selection"].includes(what) && mine(origin));
     if (wanted()) setLogin(true);
     start(); make();
     tray = new Tray(icon(false)); tray.on("click", () => look(true)); menu();

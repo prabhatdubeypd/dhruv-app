@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { openMic, micNow, oneMic, passOver, forgive, pickMic } from "./mic.js";
+import { openMic, micNow, oneMic, passOver, forgive, pickMic, choose, findChosen, useSpeaker } from "./mic.js";
 import { listenTo } from "./rhythm.js";
 import { playSound, stopSound, lowerSound } from "./sounds.js";
 
@@ -19,7 +19,7 @@ export function useDhruv() {
     low.type = "lowshelf"; low.frequency.value = 190; low.gain.value = 2.5; ess.type = "peaking"; ess.frequency.value = 3600; ess.Q.value = 0.8; ess.gain.value = -4.5; top.type = "lowpass"; top.frequency.value = 7200; top.Q.value = 0.5;
     comp.threshold.value = -22; comp.ratio.value = 2.2; comp.knee.value = 24; comp.attack.value = 0.012; comp.release.value = 0.2; wet.gain.value = 0.1; end.gain.value = 0.75; a.fftSize = 512;
     const n = Math.floor(c.sampleRate * 0.5), ir = c.createBuffer(2, n, c.sampleRate); for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); let y = 0; for (let i = 0; i < n; i++) { y += 0.18 * (Math.random() * 2 - 1 - y); d[i] = y * (1 - i / n) ** 4; } } room.buffer = ir;
-    inn.connect(low); low.connect(ess); ess.connect(top); top.connect(comp); top.connect(room); room.connect(wet); comp.connect(end); wet.connect(end); end.connect(a); a.connect(c.destination);
+    inn.connect(low); low.connect(ess); ess.connect(top); top.connect(comp); top.connect(room); room.connect(wet); comp.connect(end); wet.connect(end); end.connect(a); a.connect(c.destination); useSpeaker(c);
     return (out.current = { c, a, inn, next: 0, live: new Set(), done: true, buf: new Uint8Array(512) });
   }, []);
   const word = useRef("");
@@ -94,7 +94,7 @@ export function useDhruv() {
         else if (m.type === "quietly") up({ forced: true }); // Quiet hours: he shows his words instead.
         else if (m.type === "open") up({ tab: { name: m.tab, at: Date.now() } });
         else if (m.type === "noise") { if (!m.sound || m.sound === "stop") stopSound(); else playSound(audio().c, m.sound, m.minutes); }
-        else if (m.type === "nextMic") { const t = mic.current?.now?.stream.getAudioTracks()[0]; if (t) navigator.mediaDevices.enumerateDevices().then((l) => { passOver(t.label.replace(/^(?:Default|Communications) - /, "")); if (pickMic(l)) { micOff(); micOn(); } }).catch(() => {}); }
+        else if (m.type === "nextMic") { const t = mic.current?.now?.stream.getAudioTracks()[0]; if (t) navigator.mediaDevices.enumerateDevices().then((l) => { if (findChosen(l, "audioinput")) return; passOver(t.label.replace(/^(?:Default|Communications) - /, "")); if (pickMic(l)) { micOff(); micOn(); } }).catch(() => {}); }
         else if (m.type === "state") up({ mode: m.state });
         else if (m.type === "heard") up({ heard: m.text, said: "", typed: false, forced: false });
         else if (m.type === "say") up({ said: m.text, mode: "idle" });
@@ -117,14 +117,16 @@ export function useDhruv() {
   /* The line to a microphone can die without a word, for example when Bluetooth earphones connect. No sound for a while means: open it again. */
   useEffect(() => { let tries = 0; const t = setInterval(() => { const m = mic.current?.now; if (!m) return; const quiet = Date.now() - flow.current; if (quiet < 3000) { tries = 0; return; } if (quiet < 6000 * Math.min(10, 1 + tries)) return; tries++; micOff(); micOn(); }, 2000); return () => clearInterval(t); }, [micOn, micOff]);
   /* Earphones came or went: move to the microphone Windows now uses. */
-  useEffect(() => { const md = navigator.mediaDevices; if (!md?.addEventListener) return; let t, outs = null; const plugged = async () => { const l = (await md.enumerateDevices().catch(() => [])).filter((d) => d.kind === "audiooutput" && !["default", "communications"].includes(d.deviceId)).map((d) => d.label); if (outs && l.some((x) => !outs.includes(x))) send({ type: "plugged" }); outs = l; }; plugged(); const look = () => { clearTimeout(t); t = setTimeout(async () => { plugged(); forgive(); const m = mic.current?.now; if (!m) return; const now = micNow(await md.enumerateDevices().catch(() => [])); if (now && now !== m.now && mic.current.now === m) { micOff(); micOn(); } }, 1200); }; md.addEventListener("devicechange", look); return () => { clearTimeout(t); md.removeEventListener("devicechange", look); }; }, [micOn, micOff, send]);
+  useEffect(() => { const md = navigator.mediaDevices; if (!md?.addEventListener) return; let t, outs = null; const plugged = async () => { const l = (await md.enumerateDevices().catch(() => [])).filter((d) => d.kind === "audiooutput" && !["default", "communications"].includes(d.deviceId)).map((d) => d.label); if (outs && l.some((x) => !outs.includes(x))) send({ type: "plugged" }); outs = l; }; plugged(); const look = () => { clearTimeout(t); t = setTimeout(async () => { plugged(); forgive(); useSpeaker(out.current?.c); const m = mic.current?.now; if (!m) return; const now = micNow(await md.enumerateDevices().catch(() => [])); if (now && now !== m.now && mic.current.now === m) { micOff(); micOn(); } }, 1200); }; md.addEventListener("devicechange", look); return () => { clearTimeout(t); md.removeEventListener("devicechange", look); }; }, [micOn, micOff, send]);
   useEffect(() => { shell?.mic(s.mic); }, [s.mic]);
   useEffect(() => { if (!shell) return; const off = [shell.onMic((on) => (on ? micOn() : micOff())), shell.onWake(() => { micOn(); send({ type: "wake" }); }), shell.onAgain(() => { if (mic.current?.now) { micOff(); micOn(); } })]; /* The laptop woke up: its old sound line may be dead. */ return () => off.forEach((f) => f()); }, [micOn, micOff, send]);
+  /** Chosen in Settings: move over at once. */
+  const useDevice = useCallback(async (kind, d) => { choose(kind, d); if (kind === "audiooutput") { await useSpeaker(audio().c); chime(); } else if (mic.current?.now) { micOff(); micOn(); } }, [audio, chime, micOff, micOn]);
   const clearNote = useCallback(() => up({ note: "" }), [up]);
   const endCircle = useCallback(() => up({ circle: null }), [up]), closeCard = useCallback(() => up({ card: null }), [up]), setDust = useCallback((dust) => up({ dust }), [up]);
   const tell = useCallback((note) => up({ note }), [up]), seen = useCallback((on) => up((o) => ({ lights: { ...o.lights, camera: on } })), [up]);
   const say = useCallback((text) => { audio().c.resume(); up({ heard: text, said: "", note: "", typed: true }); send({ type: "text", text }); }, [audio, send, up]);
   const stop = useCallback(() => { quiet(); send({ type: "stop" }); up({ ask: null, mode: "idle" }); }, [quiet, send, up]);
   const fix = useCallback((was, now) => { up({ heard: now, said: "", typed: true }); send({ type: "fix", was, now }); }, [send, up]);
-  return { ...s, fix, send, say, stop, micOn, micOff, level, bars, sound, clearNote, tell, seen, endCircle, closeCard, setDust };
+  return { ...s, useDevice, fix, send, say, stop, micOn, micOff, level, bars, sound, clearNote, tell, seen, endCircle, closeCard, setDust };
 }

@@ -61,7 +61,7 @@ export function hear(samples, careful = false) {
 /** A quick listen for plain English commands. Null when it was not clearly English. */
 export const hearQuick = (samples) => { const p = new Float32Array(samples.length + 8000); p.set(samples, 4800); const job = line.then(async () => { const r = await ear("base"), s = r.createStream(); s.acceptWaveform({ samples: p, sampleRate: 16000 }); const x = await r.decodeAsync(s); return /en/.test(x.lang || "") ? String(x.text || "").trim() : null; }); line = job.catch(() => {}); return job; };
 /** The Hindi ears alone. Null when they are not here yet. */
-export const hearHindi = async (samples) => { if (!has(HINDI)) return null; const job = line.then(async () => { const p = new Float32Array(samples.length + 8000); p.set(samples, 4800); const r = await ear("hindi"), s = r.createStream(); s.acceptWaveform({ samples: p, sampleRate: 16000 }); return twoTongues(String((await r.decodeAsync(s)).text || "")).trim(); }); line = job.catch(() => {}); return job; };
+export const hearHindi = async (samples) => { if (!has(HINDI)) return null; const job = line.then(async () => { const p = new Float32Array(samples.length + 8000); p.set(samples, 4800); const r = await ear("hindi"), s = r.createStream(); s.acceptWaveform({ samples: p, sampleRate: 16000 }); return (twoTongues(String((await r.decodeAsync(s)).text || "")) || "").trim(); }); line = job.catch(() => {}); return job; };
 export const warmEars = async (all = true) => { await ear("base"); if (all && has(HINDI)) await ear("hindi"); if (all && has("sherpa-onnx-whisper-small")) await ear("small"); };
 
 /* His name as a sound, so it works however the ears would spell it. */

@@ -1,5 +1,5 @@
 /* Taking turns, the way people do: he waits until you finish, goes quiet when you start, and carries on if you only said "hmm". */
-import { wake, called, maybeHindi, nameLike, commands, isStop, isSleep, isYes, isNo, unfinished, trailing, joined, trimmed, phantom, isHmm, sounds, nameFrom } from "./intents.js";
+import { wake, called, onlyName, lookalike, maybeHindi, nameLike, commands, isStop, isSleep, isYes, isNo, unfinished, trailing, joined, trimmed, phantom, isHmm, sounds, nameFrom } from "./intents.js";
 import { langOf } from "./hindi.js";
 import { LONG } from "./rules.js";
 import { makeClaps, makeWhistle } from "./clap.js";
@@ -13,16 +13,16 @@ export function louder(f) { let top = 0; for (const x of f) { const a = Math.abs
 export function makeGain() { let peak = 0.05; return (f) => { let top = 0; for (const x of f) top = Math.max(top, Math.abs(x)); peak = Math.max(top, peak * 0.99, 0.002); const g = peak < 0.04 ? Math.min(6, 0.04 / peak) : 1; return g > 1.05 ? f.map((x) => x * g) : f; }; }
 const letters = (t) => (t.match(/\p{L}/gu) || []).length;
 
-export function makeListener({ send, agent, makeCutter, hear, hearHindi, hearQuick = async () => null, plain = () => false, named, hearOnline, aloud, hushVoice, greet, bye, lesson, onName, tape = () => null, onTape = async () => {}, isMe = () => true, moving = () => false, fix = (t) => t, clapOn = () => true, whistleOn = () => true, now = Date.now, wait = WAIT }) {
-  let awake = false, sleepAt = 0, speaking = false, early = false, naming = false, teaching = () => false, saying = "";
+export function makeListener({ send, agent, makeCutter, hear, hearHindi, hearQuick = async () => null, plain = () => false, named, hearOnline, aloud, hushVoice, greet, bye, lesson, onName, tape = () => null, onTape = async () => {}, isMe = () => true, moving = () => false, fix = (t) => t, clapOn = () => true, whistleOn = () => true, why = () => {}, now = Date.now, wait = WAIT }) {
+  let awake = false, sleepAt = 0, speaking = false, naming = false, teaching = () => false, saying = "";
   let half = null, last = null, waiting = 0, run = 0, low = false, cut = false, sorry = false, deaf = 0, queue = Promise.resolve(), busy = Promise.resolve();
-  const stay = (ms = 14000) => { if (!awake && !early) send({ type: "awake", on: true }); early = false; awake = true; sleepAt = Math.max(now() + ms, 0); };
-  const rest = () => { if (awake || early) send({ type: "awake", on: false }); awake = early = naming = false; };
+  const stay = (ms = 14000) => { if (!awake) send({ type: "awake", on: true }); awake = true; sleepAt = Math.max(now() + ms, 0); };
+  const rest = () => { if (awake) send({ type: "awake", on: false }); awake = naming = false; };
   const duck = (on) => { if (low !== on) { low = on; send({ type: "duck", on }); } };
-  const cutter = makeCutter?.(() => { if (!awake && !early && !speaking && !teaching()) { early = true; send({ type: "awake", on: true }); } });
+  const cutter = makeCutter?.(); // He stays closed until the words are surely for him.
   /** Two claps or a whistle: he wakes, or goes back to sleep. The sound itself is not a request, so it is not listened to. */
-  const signal = (on) => () => { if (!on() || teaching()) return; deaf = now() + 700; if (awake || speaking) { drop(); if (speaking) hushVoice(); if (agent.waiting || agent.thinking) agent.halt(); rest(); } else greet(); };
-  const gain = makeGain(), claps = makeClaps(signal(clapOn)), whistle = makeWhistle(signal(whistleOn));
+  const signal = (on, what) => () => { if (!on() || teaching()) return; deaf = now() + 700; if (awake || speaking) { drop(); if (speaking) hushVoice(); if (agent.waiting || agent.thinking) agent.halt(); rest(); } else { why(what); greet(); } };
+  const gain = makeGain(), claps = makeClaps(signal(clapOn, "two claps")), whistle = makeWhistle(signal(whistleOn, "a whistle"));
   const drop = () => { if (half) { clearTimeout(half.timer); half = null; } };
   const hush = () => { drop(); agent.halt(); };
 
@@ -55,7 +55,7 @@ export function makeListener({ send, agent, makeCutter, hear, hearHindi, hearQui
     if (!isMe(samples)) return; // Someone else, or the TV.
     const wasAwake = awake, over = o.over && !o.cut; // `over`: a short word said while he was talking.
     const byName = !wasAwake && !over && named(samples); // His name was heard as a sound.
-    if (byName && samples.length < 20000) return greet(); // Only his name: answer at once.
+    if (byName && samples.length < 20000) { const q = await hearQuick(samples), other = lookalike(q); if (onlyName(q, !other) || onlyName(await hearHindi(samples), !other)) { why("his name"); return greet(); } if (other) return; } // Only his name. The words must agree, because "true" and "Drew" sound close.
     // The laptop listens first. A plain command, "hmm" or his own echo never needs the online ears, which are limited each day.
     const first = wasAwake && samples.length < 16000 * 5 ? await hearQuick(samples) : null;
     if (first && o.over && (isStop(first) || (!agent.waiting && isHmm(first)) || sounds(first, saying))) { if (isStop(first)) { hush(); stay(8000); } return; }
@@ -78,7 +78,7 @@ export function makeListener({ send, agent, makeCutter, hear, hearHindi, hearQui
     if (!w && !wasAwake && lang === "en" && maybeHindi(text)) { const h = await hearHindi(samples), x = h && wake(h); if (x) { w = x; text = h; lang = "hi"; } }
     if (!wasAwake) {
       if (!w) return; // Not for him: the words are dropped here, never saved or sent.
-      stay();
+      why(byName ? "his name in a sentence" : "his name in the words"); stay();
       if (!w.rest) return greet(lang === "hi" ? text : "");
       const better = out || (await hearOnline(samples)); // He was called with a request: hear the request exactly.
       text = (better?.text && (wake(better.text)?.rest || better.text)) || w.rest; if (better?.text) { lang = ""; sure = better.sure; }
@@ -106,7 +106,7 @@ export function makeListener({ send, agent, makeCutter, hear, hearHindi, hearQui
       const o = { over: run > 0, cut, at: now() - 450 };
       if (out.length || !cutter.talking) { run = 0; cut = false; }
       if (!out.length && !cutter.talking && !waiting) duck(false);
-      for (const s of out) { if ((waiting > 2 && !tape()) || now() < deaf) continue; waiting++; queue = queue.then(() => heard(s, o)).catch((e) => console.error("hearing:", e.message)).then(() => { if (early && !awake) rest(); }).finally(() => { waiting--; if (!waiting) duck(false); }); }
+      for (const s of out) { if ((waiting > 2 && !tape()) || now() < deaf) continue; waiting++; queue = queue.then(() => heard(s, o)).catch((e) => console.error("hearing:", e.message)).finally(() => { waiting--; if (!waiting) duck(false); }); }
     },
     set speaking(on) { speaking = on; if (!on) { duck(false); if (awake) stay(agent.waiting || naming ? 60000 : 14000); } }, get speaking() { return speaking; },
     /** You are talking, or he is still working out what you said. His answer waits. */

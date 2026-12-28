@@ -57,7 +57,7 @@ export const PARTS = [
     rows: [["Guest mode", "", "Hides your messages, files, plans and memory until you sign in with Windows"], ["Quiet hours from 10 pm to 7 am", "", "Speaks softly, or only shows words"]] },
   { h: "If something goes wrong", text: [
     ["He doesn't answer to his name", "Look near the clock. Grey means the microphone is off: right-click him to turn it on. Check Windows Settings, Privacy, Microphone, and allow desktop apps. In his Settings, Teach him my voice helps him catch his name. Ctrl+Alt+G calls him without speaking."],
-    ["He can't hear me well", "Pick your microphone in Windows Settings, System, Sound. Earphones usually hear you better than the laptop."],
+    ["He can't hear me well", "Open Settings, Microphone and speaker. Automatic follows Windows, or choose the one you want. Earphones usually hear you better than the laptop."],
     ["He hears a word wrong", "Open his window and press Fix beside what he heard. He remembers it."],
     ["He can't find someone in WhatsApp", "Say the name the way it is saved. If two people share a name, say the full name."],
     ["He says a job needs the smart brain", "Add a free key, as explained in Make him smarter."],

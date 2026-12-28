@@ -171,7 +171,7 @@ const RULES = [
 ];
 
 
-const NAME = "(?:dhruv[a-z]?|dh?r[uo]+ph|dh?a?ru+ph?|truv|dhru|druv|druva|droov|dhroov|dhruw|dhruve|druve|droove|droof|dhruf|druf|dhrov|drov|dhrob|drub|d-?hruv|d-?hrov|d-?roof|hdhrov|dro|dharo|deharop|dhruvh|dhruo|dhruvu)";
+const NAME = "(?:dhruv[a-z]?|dh?rubh|dh?ero[vb]h?|dh?r[uo]+ph|dh?a?ru+ph?|truv|dhru|druv|druva|droov|dhroov|dhruw|dhruve|druve|droove|droof|dhruf|druf|dhrov|drov|dhrob|drub|d-?hruv|d-?hrov|d-?roof|hdhrov|dro|dharo|deharop|dhruvh|dhruo|dhruvu)";
 const CALL = "(?:(?:hey|hi|ok|okay|hello|please|are|arey|suno|oye) )*(?:(?:wake up|wakeup|get up|utho|uth|oth|otho|uth jao|utho na|jago|jag jao|jag) )?";
 const WAKE = new RegExp(`^${CALL}${NAME}(?: (?:wake up|utho|uth jao|jago|jag jao|suno))?(?: |$)`);
 // Names that only sound close. They count when the rest is clearly for him.
@@ -207,7 +207,7 @@ export function wake(text) {
   const x = sounded(text), m = x.s.match(WAKE);
   if (m) return { rest: x.rest(m[0].length) };
   // Hindi ears run his name into the words around it: "ओठधरो", "सुनोधरो आवाज़ कम करो", "धो यूट्यूब खोलो".
-  if (/^dr(?:oe|oo?|u)[fk]$/.test(x.s) || /^(?:u|o|a)th[ao]? ?(?:dha?ro?|dro)$/.test(x.s) || /^d[aeiou]*h?[aeiou]*r[aeou]+[bpvw]?$/.test(x.s)) return { rest: "" };
+  if (/^dr(?:oe|oo?|u)[fk]$/.test(x.s) || /^(?:u|o|a)th[ao]? ?(?:dha?ro?|dro)$/.test(x.s) || /^d[aeiou]*h?[aeiou]*r[aeou]+[bpv]$/.test(x.s) || /^dh?r[ou]+[bv]?h?s[uo]no$/.test(x.s)) return { rest: "" };
   const h = x.s.match(/^(?:s[uao]no? ?dh?a?r?o|dho|dro|dhro|dhayo|dharo) /); if (h && x.s.split(" ").length < 7) return { rest: x.rest(h[0].length) };
   const j = x.s.match(/^(?:he|hey|e|o|ai)d[ha]*r[uo]+(?:ph?|f|v|b|w)?a?(?: |$)/); if (j) return { rest: x.rest(j[0].length) }; // "हेदरूफ": hey and his name in one breath.
   const e = x.s.match(new RegExp(`^(.+?) ${NAME}$`));
@@ -219,13 +219,22 @@ export function wake(text) {
 /** The request that follows a misheard name: the longest ending that is a command. */
 export function afterName(text) { const w = clean(text).split(" "); for (let i = 1; i < Math.min(w.length, 7); i++) { const r = w.slice(i).join(" "), c = commands(r); if (c && c.some((x) => !/^(?:small_talk|sum|relax|cricket|health|undo|personality)$/.test(x.tool))) return r; } return ""; }
 /** English ears turn "ध्रुव" into words like "Draw a" or "Drift". Worth hearing once more as Hindi. */
-export const maybeHindi = (text) => mineRe ? sound(text.trim().split(/\s+/)[0] || "")[0] === sound(mine)[0] : /^\W*(?:hey |he |ok |the |a )?(?:d|dh|t|th)r[a-z]*\b/i.test(text.trim());
+export const maybeHindi = (text) => /^\W*(?:wake up|hey)\b/i.test(text) && text.trim().split(/\s+/).length < 6 ? true : mineRe ? sound(text.trim().split(/\s+/)[0] || "")[0] === sound(mine)[0] : /^\W*(?:hey |he |ok |the |a )?(?:d|dh|t|th)r[a-z]*\b/i.test(text.trim());
+/** Only his name, or a call and his name? "Drew", "true" and "through" sound close but lose the v at the end. After "hey" or "wake up" a close word is enough. */
+export const lookalike = (t) => /^\W*(?:true|drew|through|threw|throw|draw|drum|dream|drop|group|crew|grew|brew|do|two|the|three)\W*$/i.test(t || "");
+export function onlyName(text, taught = true) {
+  if (!text) return false; const x = plain(text), call = x.match(/^(?:(?:hey|hi|ok|okay|hello|he|suno|are|arey|wake up(?: to)?|utho|uth|jago) ?)+(?=[dt])/)?.[0] || "", w = x.slice(call.length).replace(/ (?:wake up|utho|jago|suno|sono)$/, "");
+  if (taught && learned.includes(w)) return true; if (mineRe) return !!ownWake(text);
+  if (!call && lookalike(w)) return false;
+  if (w.length > 9 || /^(?:drop|drum|trouble|travel|drag|drug|drugs|truck|trip|trap|troop|tribe|drive|driver)$/.test(w)) return false;
+  return /^(?:dh?|t)[aeiou]*h?r[aeiou]+w?(?:[bvf]+t?|gh?|ph)[aeiou]?h?$/.test(w) || (!!call && /^(?:the )?(?:dh?|t)h?r[aeiou]+w?(?:[a-z]{0,2})$/.test(w)) || /^drift$/.test(w);
+}
 /** His name was heard as a sound at the start. The words only have to agree that it wasn't ordinary talk, like "she drew a picture". */
 export function called(text) {
   const x = sounded(text).s, n = x.split(" ").length, r = afterName(text);
   if (r) return { rest: r };
   if (/^(?:i|he|she|we|they|you|it|this|that|my|our|do|did|can|tell|who|main|mein|vo|wo|ye|yeh|ham|hum|tum|aap)\b/.test(x)) return null;
-  if (n <= 4) return { rest: "" };
+  if (n <= 4) return onlyName(text) ? { rest: "" } : null;
   if (mineRe) return ownWake(text);
   return new RegExp(`^${CALL}(?:${NAME}|${CLOSE})(?: |$)`).test(x) ? { rest: clean(text).split(" ").slice(1).join(" ") } : null;
 }
