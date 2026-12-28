@@ -36,7 +36,7 @@ async function load() {
 /* ---- the hologram ---- */
 /* In the exact middle of the screen he is being used on. */
 const popup = () => { const a = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea; return { x: a.x, y: a.y, width: a.width, height: a.height - 1 }; }; // The whole screen is his to move in. One line less, so Windows doesn't take it for a full-screen game.
-const large = () => { const a = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea, w = Math.min(1120, a.width - 60), h = Math.min(740, a.height - 60); return { x: Math.round(a.x + (a.width - w) / 2), y: Math.round(a.y + (a.height - h) / 2), width: w, height: h }; };
+const large = () => { const a = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea, w = Math.min(1280, a.width - 40), h = Math.min(820, a.height - 40); return { x: Math.round(a.x + (a.width - w) / 2), y: Math.round(a.y + (a.height - h) / 2), width: w, height: h }; };
 function look(on, settings) {
   full = on; clearTimeout(hideTimer);
   win.setBounds(on ? large() : popup());
@@ -90,6 +90,13 @@ ipcMain.on("active", (e, on) => {
   else hideTimer = setTimeout(() => !full && win.hide(), 650); // Time for him to fold away.
 });
 ipcMain.on("mouse", (e, on) => { if (e.sender === win?.webContents && !full) win.setIgnoreMouseEvents(!on, { forward: true }); });
+/* The user circled a part of the screen. He steps out of the picture for a moment, and says where that part is in real screen points. */
+ipcMain.handle("area", async (e, r) => {
+  if (e.sender !== win?.webContents) return null; if (!r) { win.setOpacity(1); return null; } const b = win.getBounds(), n = (k) => Math.round(Number(r[k]) || 0);
+  const p = screen.dipToScreenRect(win, { x: b.x + n("x"), y: b.y + n("y"), width: n("width"), height: n("height") }); win.setOpacity(0); setTimeout(() => win?.setOpacity(1), 6000); await new Promise((k) => setTimeout(k, 140)); return { x: p.x, y: p.y, w: p.width, h: p.height };
+});
+/* While he looks at a window for the user, he is left out of the picture. On the screen nothing changes. */
+let unseen; ipcMain.handle("unseen", (e, on) => { if (e.sender !== win?.webContents) return; clearTimeout(unseen); win.setContentProtection(on); if (on) unseen = setTimeout(() => win?.setContentProtection(false), 9000); });
 let cam = false; ipcMain.on("camera", (e, on) => { if (e.sender === win?.webContents) cam = !!on; }); // The camera is refused unless hand control is on.
 ipcMain.on("mic", (e, on) => { mic = !!on; menu(); });
 /* Opened by hand, he shows himself first. Started with Windows, he only listens. */

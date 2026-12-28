@@ -14,6 +14,9 @@ export const live = {
   watching: null,          // Learning by watching.
   limits: {},              // How much of today's free amount each model has left.
   dancing: false,          // Moving to the music, until told to stop.
+  controls: null,          // The buttons and boxes he saw last during a job, by number.
+  again: false,            // A question about the look he already has, so he must not take a new one.
+  piece: null,             // The part of the screen the user circled: { text, img, at }. Kept for a few minutes, never saved.
   update: null,            // A newer version, once he has found one.
 };
 export const modeText = () => (live.mode && live.mode.until > Date.now() ? live.mode.text : "");

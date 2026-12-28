@@ -2,6 +2,8 @@ import { titles } from "../manner.js";
 import { all, run, get, addFact, forget, settings, setSetting, recall, log } from "../store.js";
 import { weather, news } from "./web.js";
 import { best } from "../match.js";
+import { live, L } from "../live.js";
+import { agenda } from "../agenda.js";
 
 const NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, thirty: 30, forty: 40, half: 0.5, a: 1, an: 1, ek: 1, do: 2, teen: 3, char: 4, paanch: 5, panch: 5, das: 10, pandrah: 15, bees: 20, tees: 30 };
 const n = (x) => (x == null ? NaN : NUM[x.toLowerCase()] ?? parseFloat(x));
@@ -64,7 +66,13 @@ export default [
   { name: "todos", desc: "Read the to-do list", params: {}, run: async () => { const l = list("todo"); return { say: l.length ? `You have ${l.length} to do. ${l.slice(0, 6).map((i) => i.text).join(". ")}.` : "Your list is empty." }; } },
   { name: "todo_done", desc: "Tick a task off", params: { text: "task" }, run: async ({ text }) => { const i = best(text, list("todo"), (x) => x.text, 0.5); if (!i) return { say: "I can't find that task." }; run("UPDATE item SET done=1 WHERE id=?", i.id); return { say: `Done: ${i.text}.` }; } },
   { name: "calendar_add", desc: "Add an event to Dhruv's calendar", ask: true, params: { text: "event", when: "time" }, confirm: (a) => { const d = when(a.when || a.text); return d ? `Add ${a.text}, ${sayWhen(d)}?` : `Add ${a.text}? I didn't catch the time.`; }, run: async ({ text, when: w }) => { const d = when(w || text); if (!d) return { say: "I need a time for that." }; add("event", text, +d); add("reminder", text, +d - 6e5); return { say: "It's in your calendar. I'll tell you ten minutes before." }; } },
-  { name: "calendar", desc: "Read upcoming events", params: {}, run: async () => { const l = list("event").filter((i) => i.due > Date.now()); return { say: l.length ? l.slice(0, 5).map((i) => `${i.text}, ${sayWhen(i.due)}`).join(". ") + "." : "Nothing is planned." }; } },
+  { name: "calendar", tags: "calendar plan schedule meeting free busy kal aaj", desc: "Read what is on the user's calendar on a day, or what comes next", params: { day: "today, tomorrow, a weekday, a date, this week, or empty for what comes next" }, run: async ({ day = "" }) => {
+    const { dateOf, dayName } = await import("./life.js"), d0 = new Date(); d0.setHours(0, 0, 0, 0); const add = (n) => { const x = new Date(d0); x.setDate(x.getDate() + n); return x; }, week = /week|hafte|हफ़?्ते/i.test(day), next = !day.trim(), near = /tomorrow|\bkal\b|कल/i.test(day) ? add(1) : /today|\ba+j\b|आज/i.test(day) ? d0 : null, on = week || next ? null : near || dateOf(day) || d0;
+    const from = on ? +on : Date.now(), to = on ? +new Date(new Date(on).setDate(on.getDate() + 1)) : +add(next ? 30 : 7), l = (await agenda(from, to)).slice(0, next ? 5 : 12), name = !on ? (week ? "this week" : "") : +on === +d0 ? "today" : +on === +add(1) ? "tomorrow" : `on ${dayName(on)}`;
+    if (!l.length) return { say: next || week ? "Nothing is planned." : `Nothing is planned ${name}.`, private: true };
+    live.page({ type: "card", card: { kind: "day", title: on ? dayName(on) : week ? "This week" : "Coming up", items: l.map((e) => ({ text: e.text, at: e.at, end: e.end, day: e.day, where: e.where })) } });
+    const at = (e) => (e.day ? (on ? "all day" : sayWhen(e.at).replace(/ at .*/, "")) : on ? `at ${clock(e.at)}` : sayWhen(e.at));
+    return { say: `${on ? `You have ${l.length === 1 ? "one thing" : `${l.length} things`} ${name}.\n` : ""}${l.map((e) => `${e.text}, ${at(e)}`).join(".\n")}.`, private: true }; } },
   { name: "morning", desc: "Summary of the day", params: {}, run: async () => {
     const day = new Date(); day.setHours(24, 0, 0, 0);
     const w = settings().city ? await weather().catch(() => "") : "", h = await news().catch(() => []);

@@ -147,7 +147,7 @@ const RULES = [
   R("(?:git )?status (?:of|for) (.+?)(?: project)?|what changed in (.+?)(?: project)?", "git_status", (g) => ({ name: g(1) || g(2) })),
   R("push (?:my |the )?(.+?)(?: project)?(?: to github)?", "git_push", (g) => ({ name: g(1) })),
 
-  R("(?:read|what is on|whats on|look at|explain)(?: my| the| this)? screen|(?:screen|skrin) (?:padho|dekho)", "read_screen"),
+  R("(?:read|what is on|whats on|look at|explain)(?: my| the| this)? screen|(?:screen|skrin) (?:padho|dekho)", "ask_screen", () => ({ question: "" })),
   R("(?:click|press|tap)(?: on)?(?: the)? (enter|tab|escape|save|copy|paste|undo|refresh|backspace|page down|page up)(?: key)?", "press_key", (g) => ({ key: g(1) })),
   R("(?:click|tap)(?: on)?(?: the)? (.+?)(?: button| link)?|(.+?) (?:par|pe) klik" + DO, "click", (g) => ({ name: g(1) || g(2) })),
   R("type (.+)|(.+) type karo", "type_text", (g) => ({ text: g(1) || g(2) })),

@@ -1,5 +1,5 @@
 import { SKILLS } from "./skills/index.js";
-import { commands, rule, isYes, isNo, picked } from "./intents.js";
+import { commands, rule, isYes, isNo, isStop, picked } from "./intents.js";
 import { addTalk as save, recentTalk, recall, log, settings, setSetting, all, run } from "./store.js";
 import { live, modeText } from "./live.js";
 import { norm } from "./match.js";
@@ -7,12 +7,15 @@ import { think, honest, translate } from "./brain.js";
 import { runJob, LOOK } from "./jobs.js";
 import { langOf, inHindi } from "./hindi.js";
 import { addressed, another, hmm } from "./manner.js";
+import { refused } from "./apps.js";
+import { stepWords } from "./jobs.js";
 import { last, routine as findRoutine } from "./skills/extra.js";
 
 /* What a guest may use: nothing that shows messages, files, plans or memory. */
 const GUEST = /^(?:small_talk|OPEN|open_site|web_search|play|play_result|search_here|media|set_volume|get_volume|mute|set_brightness|time|world_clock|weather|news|sum|convert|chance|timer|stopwatch|cricket|word_of_day|relax|game|practice|look_up|look_change|dance|place|talk_style|subtitles|say_again|video|show_desktop|battery|lock_laptop|guest_mode|internet_check|hands|health)$/;
 const ALWAYS = /^(?:game|practice|set_volume|mute|talk_style|subtitles|say_again|guest_mode|dance)$/, ANSWERS = /^(?:small_talk|sum|time|cricket|relax|look_change|shopping|correct|birthday_add|dates|date_add|idea|draft|video|habit|class_add|spend|spending|source|OPEN|web_search|remember|personality)$/;
-const SOURCE = { look_up: "the web, just now", weather: "Open-Meteo, a weather service", news: "Google News", cricket: "Cricinfo", read_file: "your own file", read_page: "that web page", email_read: "your email", email_check: "your email", convert: "today's exchange rates", site_check: "the website itself", past_talk: "our old talks", what_you_know: "what you told me" };
+const ABOUT = /\b(?:this|these|that|those|it|its|which|answer|one|here|ye|yeh|is|isme|iska|isko|inme)\b|ये|यह|इस|इन|कौन/i;
+const SOURCE = { ask_screen: "the window you had open", circle: "the part of the screen you marked", look_up: "the web, just now", weather: "Open-Meteo, a weather service", news: "Google News", cricket: "Cricinfo", read_file: "your own file", read_page: "that web page", email_read: "your email", email_check: "your email", convert: "today's exchange rates", site_check: "the website itself", past_talk: "our old talks", what_you_know: "what you told me" };
 /** One Dhruv. `send` tells the screen what is happening. */
 export function makeAgent(send) {
   /** Hands over each sentence as soon as the laptop AI finishes it, so he starts talking early. */
@@ -36,6 +39,7 @@ export function makeAgent(send) {
     const missing = Object.keys(s.params).find((k) => k === "name" && !a[k] && !/empty/.test(s.params[k]));
     if (missing) return { say: "Which one?" };
     if (settings().guest && !GUEST.test(tool)) return { say: "Guest mode is on, so I keep that private.", hi: "गेस्ट मोड चालू है, इसलिए ये नहीं बता सकता।" };
+    const off = refused(tool); if (off) return { say: `You switched off ${off.name} for me. You can switch it on in the dashboard.`, hi: `आपने मेरे लिए ${off.name} बंद किया है। डैशबोर्ड से चालू कर सकते हैं।` };
     const which = (e) => { if (e.many) choice = { tool, args: a, names: e.many, until: Date.now() + 60000 }; throw e; };
     if (s.prepare) a = await s.prepare(a).catch(which);
     // Risky things wait for a yes. So does anything an AI asks for after reading outside text.
@@ -55,7 +59,10 @@ export function makeAgent(send) {
   async function startJob(goal) {
     const me = new AbortController(), l = lang; job = me; send({ type: "job", on: true });
     const ask = async (q) => { while (pending && !me.signal.aborted) await new Promise((r) => setTimeout(r, 400)); if (me.signal.aborted) return false; return new Promise((done) => { const t = setTimeout(() => { if (pending?.done === end) drop(); }, 180000), end = (v) => { clearTimeout(t); done(v); }; lang = l; pending = { skill: { name: "job" }, args: {}, until: Date.now() + 180000, rest: [], done: end }; const x = l === "hi" ? inHindi(q).text : q; send({ type: "ask", ask: x }); say(x, { asking: true }); }); };
-    try { const t = await runJob({ goal, lang: l, signal: me.signal, act, perform, ask }); if (t && !me.signal.aborted) say(t, { bell: true }); }
+    /* A real question in the middle of a job. Whatever the user says next is the answer. */
+    const question = async (q) => { while (pending && !me.signal.aborted) await new Promise((r) => setTimeout(r, 400)); if (me.signal.aborted) return ""; return new Promise((done) => { const t = setTimeout(() => { if (pending?.done === end) drop(""); }, 300000), end = (v) => { clearTimeout(t); done(typeof v === "string" ? v : ""); }; lang = l; pending = { skill: { name: "job" }, args: {}, until: Date.now() + 300000, rest: [], done: end, open: true }; say(q, { asking: true, bell: true }); }); };
+    const list = [], onStep = (c, how) => { const text = stepWords(c); if (how === "now" || how === "ask") { if (list.at(-1)?.text === text) list.at(-1).how = how; else list.push({ text, how }); } else if (list.length) list.at(-1).how = how; send({ type: "card", card: { kind: "job", title: goal.slice(0, 120), items: list.slice(-9) } }); };
+    try { const t = await runJob({ goal, lang: l, signal: me.signal, act, perform, ask, question, onStep }); if (t && !me.signal.aborted) say(t, { bell: true }); }
     catch (e) { if (!me.signal.aborted) { log("job", goal, `failed: ${e.message}`); await tell(`I couldn't finish that. ${e.message}.`, { failed: true }, true); } }
     finally { if (job === me) job = null; send({ type: "job", on: false }); }
   }
@@ -107,7 +114,7 @@ export function makeAgent(send) {
     /** Something the user planned earlier. It was agreed then, so it isn't asked again. */
     async auto(text, agreed = false) {
       const list = commands(text) || findRoutine(text)?.[1].map(rule).filter(Boolean); if (!list) { if (agreed && !job && !settings().guest) startJob(text); return null; }
-      const out = []; for (const c of list) { const s = SKILLS.get(c.tool); if (!s || (s.ask && !agreed)) continue; if (settings().guest && !GUEST.test(c.tool)) continue; const a = Object.fromEntries(Object.entries(c.args || {}).filter(([k]) => k in s.params)), r = await perform(s, s.prepare ? await s.prepare(a) : a); out.push(lang === "hi" && r.hi ? r.hi : r.say); } return out.filter(Boolean).join(" ");
+      const out = []; for (const c of list) { const s = SKILLS.get(c.tool); if (!s || refused(c.tool) || (s.ask && !agreed)) continue; if (settings().guest && !GUEST.test(c.tool)) continue; const a = Object.fromEntries(Object.entries(c.args || {}).filter(([k]) => k in s.params)), r = await perform(s, s.prepare ? await s.prepare(a) : a); out.push(lang === "hi" && r.hi ? r.hi : r.say); } return out.filter(Boolean).join(" ");
     },
     forgetTalk() { mem = []; },
     async handle(raw, hidden = false) {
@@ -117,6 +124,7 @@ export function makeAgent(send) {
         if (!hidden) live.seen = Date.now(); if (pending && pending.until < Date.now()) drop();
         if (pending) {
           const p = pending;
+          if (p.open) { if (!isStop(text)) { addTalk("you", text); pending = null; send({ type: "ask", ask: null }); return p.done(text); } return api.halt(); }
           if (p.done) { if (isYes(text)) { drop(true); return say(lang === "hi" ? "ठीक है।" : "Okay."); } drop(false); if (isNo(text)) return tell("Okay, I won't."); }
           else if (isYes(text)) { drop(); send({ type: "state", state: "thinking" }); const r = await perform(p.skill, p.args), out = () => (lang === "hi" && r.hi ? say(r.hi) : tell(r.say || "Done.", {}, r.private)); if (p.rest.length) { if (r.say) await out(); return await steps(p.rest, text); } return out(); }
           else drop();
@@ -134,6 +142,8 @@ export function makeAgent(send) {
         if (cmd?.[0].tool !== "correct") live.heard = text;
         if (cmd) return await steps(cmd, text);
         const own = !guest && !playing && Object.entries(settings().mySkills).find(([k]) => norm(k) === norm(text)); if (own) { if (job) return tell("I'm still busy with the last job. Say stop to end it."); startJob(own[1]); return tell("Working on it. I'll tell you when it's ready."); }
+        // A question right after circling something is about that.
+        if (live.piece && Date.now() - live.piece.at < 12e4 && !guest && !playing && ABOUT.test(text)) { live.again = true; try { return await steps([{ tool: "ask_screen", args: { question: text } }], text); } finally { live.again = false; } }
         const voice = aloud(mine);
         thinking = mine; const slow = setTimeout(() => { if (mine === turn) send({ type: "hmm", text: hmm(lang) }); }, 1500), r = await think({ text, lang, memory, recent, signal: stop.signal, allowTools: !playing && !guest, onText: voice.onText }).finally(() => { clearTimeout(slow); if (thinking === mine) thinking = 0; });
         if (mine !== turn) return;

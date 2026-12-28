@@ -7,7 +7,7 @@ export const shell = window.dhruvApp;
 const KEY = document.querySelector('meta[name="dhruv-key"]').content;
 /** The line to Dhruv on this laptop: words, microphone and voice. */
 export function useDhruv() {
-  const [s, set] = useState({ on: false, awake: false, mode: "idle", said: "", heard: "", ask: null, info: null, lists: null, mic: false, speaking: false, lights: {}, note: "", typed: false, tape: "", health: null, tab: null, place: null, dancing: false, forced: false });
+  const [s, set] = useState({ on: false, awake: false, mode: "idle", said: "", heard: "", ask: null, info: null, lists: null, mic: false, speaking: false, lights: {}, note: "", typed: false, tape: "", health: null, tab: null, place: null, board: null, unsaved: null, card: null, circle: null, dust: false, now: "", dancing: false, forced: false });
   const up = useCallback((x) => set((o) => ({ ...o, ...(typeof x === "function" ? x(o) : x) })), []);
   const ws = useRef(null), mic = useRef(null), out = useRef(null);
   const send = useCallback((m) => { if (ws.current?.readyState === 1) ws.current.send(m instanceof ArrayBuffer ? m : JSON.stringify(m)); }, []);
@@ -22,18 +22,19 @@ export function useDhruv() {
     inn.connect(low); low.connect(ess); ess.connect(top); top.connect(comp); top.connect(room); room.connect(wet); comp.connect(end); wet.connect(end); end.connect(a); a.connect(c.destination);
     return (out.current = { c, a, inn, next: 0, live: new Set(), done: true, buf: new Uint8Array(512) });
   }, []);
-  const speaking = useCallback((on) => { up((o) => (o.speaking === on ? {} : { speaking: on })); send({ type: "speaking", on }); }, [send, up]);
+  const word = useRef("");
+  const speaking = useCallback((on) => { up((o) => (o.speaking === on ? {} : { speaking: on, ...(on ? {} : { now: "" }) })); send({ type: "speaking", on }); }, [send, up]);
   const quiet = useCallback(() => { const o = out.current; if (!o) return; o.live.forEach((n) => { n.onended = null; n.stop(); }); o.inn.gain.setValueAtTime(1, o.c.currentTime + 0.05); o.live.clear(); o.next = 0; o.done = true; speaking(false); }, [speaking]);
   const play = useCallback((b) => {
     const o = audio(), rate = new DataView(b).getUint32(0, true), pcm = new Int16Array(b.slice(4)), buf = o.c.createBuffer(1, pcm.length || 1, rate), d = buf.getChannelData(0);
     for (let i = 0, e = Math.min(300, pcm.length / 2); i < pcm.length; i++) d[i] = (pcm[i] / 32768) * Math.min(1, i / e, (pcm.length - 1 - i) / e); // Soft edges, so there are no clicks.
     o.c.resume();
     const n = o.c.createBufferSource(); n.buffer = buf; n.playbackRate.value = 0.95; n.connect(o.inn);
-    const at = Math.max(o.c.currentTime + 0.03, o.next); n.start(at); o.next = at + buf.duration / 0.95 + 0.09;
+    const at = Math.max(o.c.currentTime + 0.03, o.next); n.start(at); { const t = word.current; word.current = ""; setTimeout(() => o.live.has(n) && up({ now: t }), (at - o.c.currentTime) * 1000); } o.next = at + buf.duration / 0.95 + 0.09;
     if (!o.live.size) speaking(true);
     o.live.add(n); o.done = false;
     n.onended = () => { o.live.delete(n); if (!o.live.size && o.done) speaking(false); else if (!o.live.size) setTimeout(() => { if (!o.live.size) speaking(false); }, 1500); };
-  }, [audio, speaking]);
+  }, [audio, speaking, up]);
   const level = useCallback(() => { const o = out.current; if (!o || !o.live.size) return 0; o.a.getByteTimeDomainData(o.buf); let m = 0; for (const v of o.buf) m += ((v - 128) / 128) ** 2; return Math.min(1, Math.sqrt(m / o.buf.length) * 5.5); }, []);
 
   /** How loud each part of his voice is, low to high, for the way he moves. */
@@ -79,6 +80,15 @@ export function useDhruv() {
         else if (m.type === "teach") up({ teach: m });
         else if (m.type === "health") up({ health: m.list });
         else if (m.type === "place") up({ place: m });
+        else if (m.type === "piece") word.current = m.text;
+        else if (m.type === "board") up({ board: m });
+        else if (m.type === "unsaved") up({ unsaved: m.list });
+        else if (m.type === "card") up({ card: { ...m.card, id: Date.now() } });
+        else if (m.type === "circle") { if (shell?.area) { shell.close(); up({ circle: { question: m.question }, card: null }); } else up({ note: "This works in the Dhruv app, not in a browser." }); }
+        else if (m.type === "captured") { shell?.area(null); up({ circle: null }); }
+        else if (m.type === "unseen") shell?.unseen?.(m.on);
+        else if (m.type === "dust") up({ dust: m.on });
+        else if (m.type === "shut") up({ tab: { name: null, at: Date.now() } });
         else if (m.type === "dance") up({ dancing: m.on });
         else if (m.type === "tape") up({ tape: m.on });
         else if (m.type === "quietly") up({ forced: true }); // Quiet hours: he shows his words instead.
@@ -94,7 +104,7 @@ export function useDhruv() {
         else if (m.type === "duck") { const o = out.current; if (o) { o.inn.gain.cancelScheduledValues(0); o.inn.gain.setTargetAtTime(m.on ? 0.08 : 1, o.c.currentTime, 0.04); } } // You started talking, so he drops his voice.
         else if (m.type === "light") up((o) => ({ lights: { ...o.lights, [m.what]: m.on } }));
         else if (m.type === "moved") { w.moved = true; micOff(); up({ note: "Dhruv is open in another window.", moved: true }); }
-        else if (m.type === "error") up({ note: m.text });
+        else if (m.type === "error") { up({ note: m.text }); }
       };
     };
     open();
@@ -111,9 +121,10 @@ export function useDhruv() {
   useEffect(() => { shell?.mic(s.mic); }, [s.mic]);
   useEffect(() => { if (!shell) return; const off = [shell.onMic((on) => (on ? micOn() : micOff())), shell.onWake(() => { micOn(); send({ type: "wake" }); }), shell.onAgain(() => { if (mic.current?.now) { micOff(); micOn(); } })]; /* The laptop woke up: its old sound line may be dead. */ return () => off.forEach((f) => f()); }, [micOn, micOff, send]);
   const clearNote = useCallback(() => up({ note: "" }), [up]);
+  const endCircle = useCallback(() => up({ circle: null }), [up]), closeCard = useCallback(() => up({ card: null }), [up]), setDust = useCallback((dust) => up({ dust }), [up]);
   const tell = useCallback((note) => up({ note }), [up]), seen = useCallback((on) => up((o) => ({ lights: { ...o.lights, camera: on } })), [up]);
   const say = useCallback((text) => { audio().c.resume(); up({ heard: text, said: "", note: "", typed: true }); send({ type: "text", text }); }, [audio, send, up]);
   const stop = useCallback(() => { quiet(); send({ type: "stop" }); up({ ask: null, mode: "idle" }); }, [quiet, send, up]);
   const fix = useCallback((was, now) => { up({ heard: now, said: "", typed: true }); send({ type: "fix", was, now }); }, [send, up]);
-  return { ...s, fix, send, say, stop, micOn, micOff, level, bars, sound, clearNote, tell, seen };
+  return { ...s, fix, send, say, stop, micOn, micOff, level, bars, sound, clearNote, tell, seen, endCircle, closeCard, setDust };
 }

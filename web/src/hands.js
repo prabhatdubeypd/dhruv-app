@@ -1,8 +1,8 @@
 /* His eyes for your hands. The camera runs only while this is on, and pictures never leave the page: each one is looked at and dropped. */
 const far = (a, b) => Math.hypot(a.x - b.x, (a.y - b.y) * 0.75), clamp = (x, a, b) => Math.max(a, Math.min(b, x));
-/** What the hands are doing, from their points. Two hands apart: bigger. One pinched hand: turn him. */
+/** What the hands are doing, from their points. Two hands apart: bigger. One pinched hand: turn him. A fist that opens: dust. A fist again: whole. */
 export function handPlay() {
-  let base = null, drag = null, sign = "", since = 0, fired = false, wide = 0;
+  let base = null, drag = null, sign = "", since = 0, fired = false, wide = 0, fist = -1e9, dust = false;
   return (hands, signs, now, zoom) => {
     const out = {}, h = hands.map((p) => { const size = far(p[0], p[9]) || 0.01; return { x: 1 - p[9].x, y: p[9].y, size, pinch: far(p[4], p[8]) / size < 0.42 }; });
     if (h.length === 2) {
@@ -15,7 +15,10 @@ export function handPlay() {
     // A sign counts after it is held for a moment, once, and only with one hand.
     const s = h.length === 1 && !h[0].pinch ? signs[0] || "" : "";
     if (s !== sign) { sign = s; since = now; fired = false; }
-    if (!fired && now - since > 650 && ["Open_Palm", "Thumb_Up", "Thumb_Down"].includes(s)) { fired = true; out.sign = { Open_Palm: "stop", Thumb_Up: "yes", Thumb_Down: "no" }[s]; }
+    const held = now - since; if (s === "Closed_Fist" && held > 350) { fist = now; if (dust && !fired) { dust = false; fired = true; out.sign = "whole"; } }
+    if (s === "Open_Palm" && !fired && now - fist < 1100 && !dust) { dust = fired = true; out.sign = "dust"; }
+    if (!fired && held > 650 && ["Victory", "Pointing_Up"].includes(s)) { fired = true; out.sign = s === "Victory" ? "shape" : "colour"; }
+    if (!fired && held > 650 && ["Open_Palm", "Thumb_Up", "Thumb_Down"].includes(s)) { fired = true; out.sign = { Open_Palm: "stop", Thumb_Up: "yes", Thumb_Down: "no" }[s]; }
     out.busy = h.length === 2 || !!drag; return out;
   };
 }

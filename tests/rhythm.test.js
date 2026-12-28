@@ -16,3 +16,10 @@ test("kick, claps and cymbals are each caught on their own", () => {
 test("a soft song moves him as much as a loud one", () => { const count = (v) => { const s = new Float32Array(RATE * 5); for (let t = 1; t < 4.8; t += 0.4) { kick(s, t, 0.7 * v); hat(s, t + 0.2, 0.15 * v); } return dance(s, 5).hits.map((h) => h.length); }; const loud = count(1), soft = count(0.12); assert.ok(soft[0] >= 8, String(soft)); assert.ok(Math.abs(loud[0] - soft[0]) <= 2, `${loud} ${soft}`); });
 test("fast rolls are followed stroke by stroke", () => { const s = new Float32Array(RATE * 4), K = []; for (let t = 1; t < 3.8; t += 0.18) { K.push(t); kick(s, t, 0.5); } assert.ok(caught(K, dance(s, 4).hits[0]) > 0.75, String(caught(K, dance(s, 4).hits[0]))); });
 test("a high and a low note light different parts, and silence moves nothing", () => { const tone = (hz) => { const s = new Float32Array(RATE * 2); put(s, 0, 2, (x) => 0.3 * Math.sin(2 * Math.PI * hz * x)); const b = dance(s, 2).bars.at(-1); return b.indexOf(Math.max(...b)); }; assert.ok(tone(2000) > tone(150) + 8); const q = dance(new Float32Array(RATE * 2), 2); assert.equal(q.hits.flat().length, 0); assert.equal(Math.max(...q.bars.at(-1)), 0); });
+test("his bodies are whole, and his hand signs are read", async () => {
+  const { body, POINTS } = await import("../web/src/bodies.js"), { handPlay } = await import("../web/src/hands.js");
+  for (const n of ["rings", "cube", "face", "armour"]) { const b = body(n); assert.equal(b.length, POINTS * 4); assert.ok(b.every((x) => Number.isFinite(x) && Math.abs(x) < 4), n); }
+  const p = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.5 })); p[9] = { x: 0.5, y: 0.4 }; p[4] = { x: 0.3, y: 0.5 }; p[8] = { x: 0.7, y: 0.3 }; const read = handPlay(), got = []; let t = 0;
+  for (const [s, ms] of [["Closed_Fist", 600], ["Open_Palm", 900], ["", 200], ["Closed_Fist", 600], ["", 1500], ["Open_Palm", 900], ["", 200], ["Victory", 900], ["Pointing_Up", 900], ["Thumb_Up", 900]]) for (let e = t + ms; t < e; t += 55) { const o = read([p], [s], t, 1); if (o.sign) got.push(o.sign); }
+  assert.deepEqual(got, ["dust", "whole", "stop", "shape", "colour", "yes"]);
+});

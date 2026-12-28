@@ -4,6 +4,8 @@ import { watchHands } from "./hands.js";
 import { musicBeat } from "./sounds.js";
 import { useDhruv, shell } from "./useDhruv.js";
 import Panel from "./Panel.jsx";
+import Board from "./Board.jsx";
+import { Card, Circle } from "./Card.jsx";
 import Welcome from "./Welcome.jsx";
 
 /** What he heard. In the open window it can be put right, and he learns from that. */
@@ -15,7 +17,7 @@ function Heard({ text, fix }) {
 export default function App() {
   const g = useDhruv(), canvas = useRef(null), stage = useRef(null), face = useRef(null), box = useRef(null);
   const [text, setText] = useState(""), [tab, setTab] = useState(null), [mini, setMini] = useState(false), [no3d, setNo3d] = useState(false), [full, setFull] = useState(!shell), [hint, setHint] = useState(!!shell);
-  const active = g.awake || g.dancing || !!g.tape || g.speaking || g.mode === "thinking" || !!g.ask || (!!shell && (!!g.note || (hint && g.mic))), shown = full || active;
+  const active = g.awake || !!g.card || !!g.circle || g.dancing || !!g.tape || g.speaking || g.mode === "thinking" || !!g.ask || (!!shell && (!!g.note || (hint && g.mic))), shown = full || active;
   const { level, bars, sound } = g, [hello, setHello] = useState(false);
   useEffect(() => { shell?.setup().then((s) => setHello(!!s.welcome)); }, []);
   useEffect(() => { try { face.current = makeFace(canvas.current, { play: true }); Object.assign(face.current.state, { level, bars, sound }); } catch { setNo3d(true); } return () => face.current?.stop(); }, [level, bars, sound]);
@@ -25,18 +27,19 @@ export default function App() {
   /* Over his body, the pop-up takes the mouse after a short rest, so he can be turned and zoomed. Elsewhere, clicks go to whatever is behind him. */
   useEffect(() => {
     if (!shell || full || !active) return; let mine = false, t = 0; const give = () => { clearTimeout(t); t = 0; if (mine) { mine = false; shell.mouse(false); } };
-    const move = (e) => { if (e.target.closest?.(".ask")) { clearTimeout(t); t = 0; mine = false; return; } const p = face.current?.spot || { x: innerWidth / 2, y: innerHeight / 2, r: 190 }, over = Math.hypot(e.clientX - p.x, e.clientY - p.y) < Math.max(50, Math.min(p.r, innerHeight * 0.36)); // Even when he is huge, the edges of the screen stay free for other clicks.
+    const move = (e) => { if (g.circle || e.target.closest?.(".ask, .card")) { clearTimeout(t); t = 0; mine = false; return; } const p = face.current?.spot || { x: innerWidth / 2, y: innerHeight / 2, r: 190 }, over = Math.hypot(e.clientX - p.x, e.clientY - p.y) < Math.max(50, Math.min(p.r, innerHeight * 0.36)); // Even when he is huge, the edges of the screen stay free for other clicks.
       if (over && !mine && !t) t = setTimeout(() => { t = 0; mine = true; shell.mouse(true); }, 350); else if (!over && !face.current?.held) give(); else if (mine && face.current?.held) g.send({ type: "stay" }); };
     addEventListener("mousemove", move); return () => { removeEventListener("mousemove", move); give(); };
-  }, [full, active, g.send]);
+  }, [full, active, g.send, g.circle]);
+  const now = useRef(g); now.current = g;
   /* The camera follows both hands, only while he is on the screen and only if it was turned on. */
   const hands = !!g.info?.settings.handSigns && shown && !!g.info?.handsReady, asked = useRef(false); asked.current = !!g.ask;
   useEffect(() => {
     if (!hands) return; let off, gone = false, stayed = 0; shell?.camera(true); g.seen(true);
-    watchHands({ zoom: () => face.current?.zoom || 1, onMove: (m) => { const f = face.current; if (!f) return; if (m.zoom) f.zoomTo(m.zoom); if (m.pull != null) f.pullApart(m.pull); if (m.turn) f.turnBy(...m.turn); if (m.slide) f.slide(...m.slide); if (m.busy && Date.now() - stayed > 2000) { stayed = Date.now(); g.send({ type: "stay" }); } if (m.sign === "stop") g.stop(); else if (m.sign && asked.current) g.send({ type: "answer", yes: m.sign === "yes" }); } })
+    watchHands({ zoom: () => face.current?.zoom || 1, onMove: (m) => { const f = face.current; if (!f) return; if (m.zoom) f.zoomTo(m.zoom); if (m.pull != null) f.pullApart(m.pull); if (m.turn) f.turnBy(...m.turn); if (m.slide) f.slide(...m.slide); if (m.busy && Date.now() - stayed > 2000) { stayed = Date.now(); g.send({ type: "stay" }); } if (m.sign === "stop") g.stop(); else if (m.sign === "dust" || m.sign === "whole") g.setDust(m.sign === "dust"); else if (m.sign === "shape" || m.sign === "colour") { const [k, l] = m.sign === "shape" ? ["shape", ["rings", "globe", "cube", "face", "armour"]] : ["look", ["gold", "blue", "green", "red", "violet", "white"]]; g.send({ type: "setting", key: k, value: l[(l.indexOf(now.current.info.settings[k]) + 1) % l.length] }); } else if (m.sign && asked.current) g.send({ type: "answer", yes: m.sign === "yes" }); } })
       .then((f) => { if (gone) f(); else off = f; }).catch((e) => { if (!gone) { g.seen(false); g.tell(e.name === "NotAllowedError" ? "Windows is blocking the camera. Allow it in Settings, Privacy, Camera." : "I can't use the camera right now."); } });
     return () => { gone = true; off?.(); g.seen(false); shell?.camera(false); };
-  }, [hands, g.send, g.stop, g.seen, g.tell]);
+  }, [hands, g.send, g.stop, g.seen, g.tell, g.setDust]);
   /* He comes back where he was left. In the open window he always starts in the middle. */
   useEffect(() => {
     const f = face.current; if (!f) return; f.state.moved = null; if (!shown) return; const pop = shell && !full; let p = null; if (pop) try { p = JSON.parse(localStorage.getItem("place")); } catch { /* never moved */ }
@@ -44,7 +47,6 @@ export default function App() {
     return () => { f.state.moved = null; };
   }, [shown, full, level]);
   useEffect(() => { const f = face.current, p = g.place; if (!f || !p) return; const z = f.place.size, X = { left: -0.33, right: 0.33 }[p.x] ?? 0, Y = { top: -0.27, bottom: 0.24 }[p.y] ?? 0; f.goTo({ ...(p.move ? { x: X, y: Y } : {}), size: { bigger: z * 1.7, smaller: z / 1.7, normal: 1, inside: 9, tiny: 0.3 }[p.size] }); f.state.moved?.(); }, [g.place]);
-  const now = useRef(g); now.current = g;
   /* He moves to the laptop's music, if that was turned on and he is on the screen. */
   const dance = g.dancing || (!!g.info?.settings.dance && shown);
   useEffect(() => { if (face.current) face.current.state.dance = g.dancing; }, [g.dancing, level]);
@@ -52,11 +54,16 @@ export default function App() {
     /* When the sound ends, so does the dance. A song may need a moment to start, and there are short gaps between songs. */
     let had = 0, hush = 0; const ear = setInterval(() => { if (!m || !now.current.dancing) { had = hush = 0; return; } if (now.current.speaking) return; if (m.loud()) { had++; hush = 0; } else if (++hush >= (had > 4 ? 12 : 60)) { had = hush = 0; now.current.send({ type: "danceOff" }); } }, 500);
     return () => { clearInterval(ear); gone = true; if (face.current) face.current.state.tune = null; m?.stop(); shell?.dance(false); }; }, [dance]);
-  useEffect(() => { if (g.tab) { setTab(g.tab.name); shell?.open(); g.send({ type: "lists" }); } }, [g.tab, g.send]);
+  useEffect(() => { if (g.tab) { setTab(g.tab.name); if (!g.tab.name) return; shell?.open(); g.send({ type: "lists" }); } }, [g.tab, g.send]);
   useEffect(() => shell?.onType(() => setTimeout(() => box.current?.focus(), 80)), []);
   const { stop } = g;
-  useEffect(() => { const k = (e) => { if (e.key === "Escape") stop(); if (e.key === "/" && !/INPUT|SELECT/.test(e.target.tagName)) { e.preventDefault(); box.current?.focus(); } }; addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, [stop]);
+  useEffect(() => { const k = (e) => { if (e.key === "Escape") { stop(); now.current.closeCard(); } if (e.key === "/" && !/INPUT|SELECT/.test(e.target.tagName)) { e.preventDefault(); box.current?.focus(); } }; addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, [stop]);
   useEffect(() => { if (face.current) face.current.state.shown = shown; }, [shown, level]);
+  const { dust, setDust, card, closeCard, circle, speaking, awake } = g;
+  useEffect(() => { if (face.current) face.current.state.dust = dust; }, [dust, level]); useEffect(() => { if (!shown) setDust(false); }, [shown, setDust]);
+  /* On the pop-up, the glass goes away by itself a while after he has read it out. */
+  const [held, hold] = useState(false); useEffect(() => { if (!card || held || speaking || awake || !shell || full) return; const t = setTimeout(closeCard, 12000); return () => clearTimeout(t); }, [card, held, speaking, awake, full, closeCard]);
+  useEffect(() => { if (!card) hold(false); }, [card]); const onBoard = full && !hello && tab === "board"; useEffect(() => { if (onBoard) face.current?.goTo({ x: 0, y: 0, size: 1 }); }, [onBoard]);
   /* The background app shows him only while he is needed. */
   useEffect(() => shell?.onFull(setFull), []);
   const { send, info } = g, known = !!info;
@@ -80,13 +87,13 @@ export default function App() {
   const { subSize, subPlace, guest } = info?.settings || {};
   const status = !g.on ? "Offline" : g.tape === "type" ? "Typing what you say. Say “stop dictation”" : g.tape ? "Writing notes. Say “stop the notes”" : g.dancing && !g.speaking && g.mode !== "thinking" ? "Dancing. Say “stop dancing”" : g.speaking ? "Speaking" : g.mode === "thinking" ? "Thinking" : g.awake ? "Listening" : g.mic ? `Say “${bot}”` : "Microphone is off";
   return (
-    <main className={`app${g.awake ? " awake" : ""}${full ? "" : " pop"}${shown ? "" : " away"}${g.mode === "thinking" ? " thinking" : ""}${tab && !hello ? " open" : ""}${hello && full ? " hi" : ""}${subSize && subSize !== "normal" ? ` sub-${subSize}` : ""}${subPlace === "top" ? " sub-top" : ""}`}>
+    <main className={`app${g.awake ? " awake" : ""}${full ? "" : " pop"}${shown ? "" : " away"}${g.mode === "thinking" ? " thinking" : ""}${onBoard ? " on-board" : tab && !hello ? " open" : ""}${circle ? " drawing" : ""}${hello && full ? " hi" : ""}${subSize && subSize !== "normal" ? ` sub-${subSize}` : ""}${subPlace === "top" ? " sub-top" : ""}`}>
       <div className="stage" ref={stage}><canvas ref={canvas} aria-label="Dhruv: an orb of light" role="img" /></div>
       {no3d && <p className="flat">This browser can't show 3D, but Dhruv still works.</p>}
       <header>
         <h1>{bot}</h1>
         <ul className="lights" aria-label="What is on">{[["Mic", g.mic], ["Camera", g.lights.camera], ["Screen", g.lights.screen], ...(guest ? [["Guest mode", true]] : [])].map(([n, on]) => <li key={n} className={on ? "on" : ""}>{n} {on ? "on" : "off"}</li>)}</ul>
-        <div className="tools">{"documentPictureInPicture" in window && !shell && !no3d && !mini && <button type="button" onClick={() => float().catch(() => {})}>Mini</button>}<button type="button" onClick={() => { setTab(tab ? null : "help"); if (!tab) g.send({ type: "lists" }); }}>{tab ? "Close" : "Notebook"}</button>{shell && <button type="button" onClick={() => { setTab(null); shell.close(); }}>Hide</button>}</div>
+        <div className="tools">{"documentPictureInPicture" in window && !shell && !no3d && !mini && <button type="button" onClick={() => float().catch(() => {})}>Mini</button>}<button type="button" aria-pressed={onBoard} onClick={() => setTab(onBoard ? null : "board")}>Dashboard</button><button type="button" aria-pressed={!!tab && !onBoard} onClick={() => { setTab(tab && !onBoard ? null : "help"); g.send({ type: "lists" }); }}>Notebook</button>{shell && <button type="button" onClick={() => { setTab(null); shell.close(); }}>Hide</button>}</div>
       </header>
       <section className="talk" hidden={hello && full}>
         <div aria-live="polite" className="words">{(subs || full) && g.heard && <Heard key={g.heard} text={g.heard} fix={full && !guest ? g.fix : null} />}{subs && g.said && !g.ask && <p className="said">{g.said}</p>}</div>
@@ -101,7 +108,10 @@ export default function App() {
         <p className="status">{status}</p>
       </section>
       {hello && full && <Welcome g={g} done={() => setHello(false)} />}
-      {tab && !hello && <Panel g={{ ...g, fill: (x) => { setText(x); box.current?.focus(); } }} tab={tab} setTab={setTab} close={() => setTab(null)} />}
+      {onBoard && info && <Board g={{ ...g, fill: (x) => { setText(x); box.current?.focus(); } }} settings={() => { setTab("settings"); g.send({ type: "lists" }); }} />}
+      {card && !circle && <Card g={g} close={closeCard} touch={shell && !full ? { onMouseEnter: () => { hold(true); shell.mouse(true); }, onMouseLeave: () => { hold(false); shell.mouse(false); } } : {}} />}
+      {circle && !full && <Circle g={g} />}
+      {tab && !onBoard && !hello && <Panel g={{ ...g, fill: (x) => { setText(x); box.current?.focus(); } }} tab={tab} setTab={setTab} close={() => setTab(null)} />}
     </main>
   );
 }

@@ -11,13 +11,15 @@ import life from "./life.js";
 import studio from "./studio.js";
 import desk from "./desk.js";
 import mind from "./mind.js";
+import reach from "./reach.js";
+import hands from "./hands.js";
 
-export const SKILLS = new Map([...laptop, ...web, ...daily, ...files, ...messages, ...work, ...screen, ...extra, ...life, ...studio, ...desk, ...mind].map((s) => [s.name, s]));
+export const SKILLS = new Map([...laptop, ...web, ...daily, ...files, ...messages, ...work, ...screen, ...extra, ...life, ...studio, ...desk, ...mind, ...reach, ...hands].map((s) => [s.name, s]));
 SKILLS.set("look_up", { name: "look_up", desc: "Look up live facts on the web and read the answer yourself", params: { question: "what to find out" }, run: async ({ question }) => {
   const t = (await webFacts(question).catch(() => null)) || (await news(question).catch(() => [])).join(". ");
   return t ? { data: t, outside: true, think: true } : { say: "I couldn't look that up right now." };
 } });
-SKILLS.set("do_job", { name: "do_job", desc: "Do a longer job with several steps on your own, where later steps need earlier results", params: { goal: "the whole request, with every detail the user gave" }, run: async () => ({ say: "Working on it. I'll tell you when it's ready." }) });
+SKILLS.set("do_job", { name: "do_job", tags: "schedule post upload website fill form order book instagram facebook linkedin canva sheet do it for me karo kar do", desc: "Do a whole job yourself on the laptop or on any website, step by step, the way a person would: open it, look, click, type, choose files, check. Use it for anything no other tool does, like scheduling a post, filling in something online or changing something in an app", params: { goal: "the whole request, with every detail the user gave" }, run: async () => ({ say: "Working on it. I'll tell you when it's ready." }) });
 /** "Open X" can mean an app, a website, or a file. Tried in that order. */
 SKILLS.set("OPEN", { name: "OPEN", hidden: true, params: { name: "" }, run: async ({ name, play }) => {
   const app = await openApp(name);

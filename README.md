@@ -36,6 +36,22 @@ Simple commands need nothing more. Longer jobs, live facts and sharper hearing n
 2. Right-click Dhruv near the clock and press Settings.
 3. Under Smart brain choose Groq, paste the key and press Save. You set a monthly limit there.
 
+### Give him a whole job
+
+Say “Schedule my Instagram post for 6 pm tomorrow”, or any job in your own words. He opens the website, clicks, types and picks the file, and shows you each step. He asks before anything that posts, sends, buys or deletes. Passwords and codes stay yours. This needs a free key, and “Let it read my files, email and screen” in Settings.
+
+### Ask about your screen
+
+Say “Which one should I buy?”, “What’s the answer to this question?” or “Read my screen”. He reads the window in front, only when you ask. The laptop reads the words by itself. If you connect the online brain and allow it to read your screen, the picture goes to that AI service, and he understands pictures too. Say “Circle this” to ask about one part.
+
+### Open your dashboard
+
+Say “Open my dashboard”. You get a map of everything he knows and can reach, your day, your work, and a switch for each app he may use. To see your Google Calendar, paste its secret iCal address in Settings.
+
+### Work without the cloud
+
+Say “Go offline”. He then thinks and hears only on your laptop, for free. He is slower and simpler that way. Say “Go online” to bring the online brain back.
+
 ### Connect your email
 
 Without this, he opens Gmail with the email written and you press Send. To let him read and send it, turn on 2-Step Verification in Google, make an [app password](https://myaccount.google.com/apppasswords), and save it in Settings under Email. Never use your normal password.

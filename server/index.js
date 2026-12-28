@@ -34,6 +34,10 @@ import { compose } from "./brain.js";
 import { MODELS } from "./paths.js";
 import { ps } from "./ps.js";
 import { version, check } from "./update.js";
+import { board, unsaved, openPoint } from "./board.js";
+import { forgetCalendar } from "./agenda.js";
+import { brainName, ollamaModels } from "./brain.js";
+import { takePiece } from "./skills/reach.js";
 import * as backup from "./backup.js";
 
 const PORT = +(process.env.DHRUV_PORT || 4777), DIST = fileURLToPath(new URL("../dist", import.meta.url));
@@ -76,7 +80,7 @@ wss.on("connection", (ws) => {
     if (!voiceReady()) return;
     for (let i = 0; L.holding && n === utter && i < 200; i++) await new Promise((r) => setTimeout(r, 60)); // You are still talking, so he waits.
     if (n !== utter) return; L.saying = text;
-    for (const x of mine) { if (n !== utter) return; const q = quietly(); if (q === "silent") { send({ type: "quietly" }); break; } const a = await speak(x.p, x === mine[0]), soft = q === "soft" ? 0.4 : 1; if (n !== utter || ws.readyState !== 1) return; const h = Buffer.alloc(4); h.writeUInt32LE(a.rate); const pcm = Int16Array.from(a.samples, (x) => Math.max(-1, Math.min(1, x * soft)) * 32767); ws.send(Buffer.concat([h, Buffer.from(pcm.buffer)])); x.end = heardBy = Math.max(heardBy, Date.now()) + (a.samples.length / a.rate) * 1000; }
+    for (const x of mine) { if (n !== utter) return; const q = quietly(); if (q === "silent") { send({ type: "quietly" }); break; } const a = await speak(x.p, x === mine[0]), soft = q === "soft" ? 0.4 : 1; if (n !== utter || ws.readyState !== 1) return; const h = Buffer.alloc(4); h.writeUInt32LE(a.rate); send({ type: "piece", text: x.p }); const pcm = Int16Array.from(a.samples, (x) => Math.max(-1, Math.min(1, x * soft)) * 32767); ws.send(Buffer.concat([h, Buffer.from(pcm.buffer)])); x.end = heardBy = Math.max(heardBy, Date.now()) + (a.samples.length / a.rate) * 1000; }
     send({ type: "said" });
   }).catch((e) => console.error("voice:", e.message)); };
   const quietly = () => (quietNow() ? settings().quietHow : "");
@@ -116,7 +120,9 @@ wss.on("connection", (ws) => {
   const callMe = async (name) => { const r = await SKILLS.get("call_me").run({ names: name }); state(); lists(); return r.say; };
   const L = makeListener({ send, agent, makeCutter: earsReady() ? makeCutter : null, hear, hearHindi, hearQuick, plain: plainCommand, named, hearOnline: async (s) => { if (!earsOnline()) return null; const r = await hearOnline(s), t = earsTired(); if (t) { send({ type: "error", text: t }); } return r; }, aloud: (t) => line(t), hushVoice, greet: hello, bye: () => line("Call me when you need me.", { often: 0.4 }), lesson, onName: async (n) => line(await callMe(n)), clapOn: () => settings().clap, whistleOn: () => settings().whistle, tape: () => now.tape, onTape, isMe, moving: () => now.dancing, fix: (t) => sensible(fixed(t)) });
   L.teaching = () => teaching > 0 || !!now.enrol;
-  const state = () => send({ type: "hello", ears: L.ready, you: settings().callMe || callsYou(), voice: voiceReady(), local: localReady(), online: onlineReady(), settings: settings(), spent: spent(), secrets: secretList(), handsReady: hasPart("hands"), knowsVoice: !!known(), version, update: now.update });
+  const state = () => send({ type: "hello", ears: L.ready, you: settings().callMe || callsYou(), voice: voiceReady(), local: localReady(), online: onlineReady(), brain: brainName(), ollama, settings: settings(), spent: spent(), secrets: secretList(), handsReady: hasPart("hands"), knowsVoice: !!known(), version, update: now.update });
+  setTimeout(() => board().catch(() => {}), 15000); // Looks through the folders early, so the dashboard opens at once.
+  let ollama = []; ollamaModels().then((l) => { if (l.length) { ollama = l; state(); } });
   const guest = () => settings().guest;
   const lists = () => (guest() ? send({ type: "lists", spent: spent(), facts: [], talk: [], items: [], people: [], things: [], log: [], guest: true }) : send({ type: "lists", spent: spent(), facts: all("SELECT id,text FROM fact ORDER BY id DESC LIMIT 200"), talk: all("SELECT id,at,who,text FROM talk ORDER BY id DESC LIMIT 120"), items: all("SELECT id,kind,text,due,repeat FROM item WHERE done=0 ORDER BY COALESCE(due,at)"), people: all("SELECT id,name,phone,email FROM contact ORDER BY name"), things: all("SELECT id,at,kind,name,data FROM thing WHERE kind<>'stamp' ORDER BY id DESC LIMIT 600"), log: all("SELECT id,at,action,detail,result FROM log ORDER BY id DESC LIMIT 120") }));
   const TABLE = { thing: "thing", fact: "fact", talk: "talk", item: "item", person: "contact" };
@@ -130,6 +136,11 @@ wss.on("connection", (ws) => {
       const m = JSON.parse(d.toString());
       if (guest() && (/^(?:erase|edit|person|eraseTalk|secret|callMe|rename|teach|backup|restore|fix)$/.test(m.type) || (m.type === "setting" && m.key !== "guest"))) return send({ type: "error", text: "Guest mode is on. Turn it off first." });
       if (m.type === "stay") L.stay();
+      else if (m.type === "board") { send({ type: "board", ...(await board()) }); unsaved().then((l) => send({ type: "unsaved", list: l }), () => {}); }
+      else if (m.type === "openPoint") send({ type: "error", text: await openPoint(String(m.id)) });
+      else if (m.type === "circled") {
+        L.stay(60000); send({ type: "light", what: "screen", on: true }); const p = await takePiece(m.area).finally(() => { send({ type: "light", what: "screen", on: false }); send({ type: "captured" }); }); if (!p) { line("That part was too small. Draw a bigger circle."); }
+        else if (m.question) await agent.handle(String(m.question)); else { L.stay(30000); line("Got it. What do you want to know?"); } }
       else if (m.type === "plugged") await happened("earphones", jobs.doText);
       else if (m.type === "health") send({ type: "health", list: await health() });
       else if (m.type === "danceOff") { if (now.dancing) { now.dancing = false; send({ type: "dance", on: false }); } } // The music ended.
@@ -159,7 +170,7 @@ wss.on("connection", (ws) => {
       else if (m.type === "person") { run("INSERT INTO contact(name,phone,email) VALUES(?,?,?) ON CONFLICT(name) DO UPDATE SET phone=excluded.phone,email=excluded.email", String(m.name).trim(), String(m.phone || "").replace(/\D/g, "").replace(/^(\d{10})$/, "91$1"), String(m.email || "").trim()); lists(); }
       else if (m.type === "eraseTalk") { run("DELETE FROM talk"); lists(); }
       else if (m.type === "setting" && m.key !== "botName") { setSetting(m.key, m.value); state(); if (m.key === "guest") { agent.forgetTalk(); lists(); } if (m.key === "speaker" || m.key === "pace") { hushVoice(); line("This is how I sound now."); } if (m.key === "handSigns" && m.value && !hasPart("hands")) { send({ type: "error", text: "Getting the part that sees hands. 20 MB, once." }); await getPart("hands"); state(); send({ type: "error", text: "" }); } }
-      else if (m.type === "secret") { await setSecret(m.name, m.value); state(); }
+      else if (m.type === "secret") { await setSecret(m.name, m.value); if (m.name === "calendarUrl") forgetCalendar(); state(); }
     } catch (e) { send({ type: "error", text: e.message }); }
   });
   /* Things he says without being asked. When nobody has talked to him for a while, he also keeps them for "what did I miss". */
