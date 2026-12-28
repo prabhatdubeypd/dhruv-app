@@ -6,9 +6,8 @@ import files, { find, search } from "./files.js";
 import messages from "./messages.js";
 import work from "./work.js";
 import screen from "./screen.js";
-import phone from "./phone.js";
 
-export const SKILLS = new Map([...laptop, ...web, ...daily, ...files, ...messages, ...work, ...screen, ...phone].map((s) => [s.name, s]));
+export const SKILLS = new Map([...laptop, ...web, ...daily, ...files, ...messages, ...work, ...screen].map((s) => [s.name, s]));
 SKILLS.set("look_up", { name: "look_up", desc: "Look up live facts on the web and read the answer yourself", params: { question: "what to find out" }, run: async ({ question }) => {
   const t = (await webFacts(question).catch(() => null)) || (await news(question).catch(() => [])).join(". ");
   return t ? { data: t, outside: true, think: true } : { say: "I couldn't look that up right now." };

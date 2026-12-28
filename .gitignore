@@ -9,6 +9,3 @@ scripts/try-*.mjs
 scripts/make-talk.mjs
 release/
 site-dist/
-phone-test/*.apk
-phone/*.apk
-phone-public/

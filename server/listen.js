@@ -1,0 +1,102 @@
+/* Taking turns, the way people do: he waits until you finish, goes quiet when you start, and carries on if you only said "hmm". */
+import { wake, called, maybeHindi, nameLike, commands, isStop, isSleep, isYes, isNo, unfinished, trailing, joined, trimmed, phantom, isHmm, sounds, nameFrom } from "./intents.js";
+import { langOf } from "./hindi.js";
+import { makeClaps } from "./clap.js";
+
+/* How long he waits after you stop, in milliseconds. `settle` counts from your last sound. */
+export const WAIT = { settle: 1150, trailing: 2600, unfinished: 4000 };
+const FREE = /send|remind|email|note|todo|search|write|type|event|job|ask_/; // These end in the user's own words, so more may follow.
+const letters = (t) => (t.match(/\p{L}/gu) || []).length;
+
+export function makeListener({ send, agent, makeCutter, hear, hearHindi, named, hearOnline, aloud, hushVoice, greet, bye, lesson, onName, clapOn = () => true, now = Date.now, wait = WAIT }) {
+  let awake = false, sleepAt = 0, speaking = false, early = false, naming = false, teaching = () => false, saying = "";
+  let half = null, last = null, waiting = 0, run = 0, low = false, cut = false, sorry = false, queue = Promise.resolve(), busy = Promise.resolve();
+  const stay = (ms = 14000) => { if (!awake && !early) send({ type: "awake", on: true }); early = false; awake = true; sleepAt = Math.max(now() + ms, 0); };
+  const rest = () => { if (awake || early) send({ type: "awake", on: false }); awake = early = naming = false; };
+  const duck = (on) => { if (low !== on) { low = on; send({ type: "duck", on }); } };
+  const cutter = makeCutter?.(() => { if (!awake && !early && !speaking && !teaching()) { early = true; send({ type: "awake", on: true }); } });
+  const claps = makeClaps(() => { if (clapOn() && !awake && !speaking && !teaching()) greet(); });
+  const drop = () => { if (half) { clearTimeout(half.timer); half = null; } };
+  const hush = () => { drop(); agent.halt(); };
+
+  /** Hands the finished sentence over. Actions run one after another, but a thought he is still having makes room at once. */
+  function go(text, sure = true) {
+    if (!sure && !sorry && !agent.waiting && !commands(text)) { sorry = true; send({ type: "heard", text }); stay(); return aloud("Sorry, I didn't catch that. Say it again?", true); }
+    sorry = false; send({ type: "heard", text }); stay(); last = { text, at: now() }; hushVoice();
+    if (agent.thinking) agent.forget();
+    busy = busy.then(() => agent.handle(text)).catch((e) => console.error("answer:", e.message)).then(() => { if (awake) stay(agent.waiting ? 60000 : 14000); });
+  }
+  const finish = () => { if (!half) return; if (cutter?.talking || waiting) { half.timer = setTimeout(finish, 200); return; } const h = half; half = null; go(trimmed(h.text) || h.text, h.sure); };
+  /** Decides whether the sentence is over. A clear command is done at once. */
+  function settle(text, sure, at) {
+    const alone = commands(text);
+    if (half) { clearTimeout(half.timer); text = joined(half.text, text); sure &&= half.sure; half = null; }
+    else if (agent.thinking && last && now() - last.at < 9000 && !alone) { text = joined(last.text, text); agent.forget(); }
+    const cmd = commands(text), more = !agent.waiting && unfinished(text), hang = !agent.waiting && !cmd && trailing(text);
+    if (agent.waiting || (cmd && !more && !cmd.some((c) => FREE.test(c.tool)))) return go(text, sure);
+    const ms = more ? wait.unfinished : hang ? wait.trailing : Math.max(0, wait.settle - (now() - at));
+    half = { text, sure, timer: setTimeout(finish, ms) }; stay();
+    if (more || hang) send({ type: "heard", text: `${text.replace(/[\s.]+$/, "")}…` });
+  }
+
+  async function heard(samples, o) {
+    if (samples.length < 16000 * 0.25) return;
+    if (teaching()) return lesson(samples);
+    const wasAwake = awake, over = o.over && !o.cut; // `over`: a short word said while he was talking.
+    const byName = !wasAwake && !over && named(samples); // His name was heard as a sound.
+    if (byName && samples.length < 20000) return greet(); // Only his name: answer at once.
+    const out = wasAwake || byName ? await hearOnline(samples) : null;
+    let { text, lang, sure = true } = out ? { text: out.text, lang: "", sure: out.sure } : await hear(samples);
+    if (!text || /^[\s([♪*]/.test(text) || phantom(text)) return;
+    if (isStop(text)) { if (o.over || speaking || wasAwake) { hush(); stay(8000); } return; }
+    let w = wake(text) || (byName ? called(text) : null);
+    if (over) {
+      // His own voice can reach the microphone, and "hmm" only means go on.
+      if (sounds(text, saying) || (isHmm(text) && !agent.waiting)) return;
+      if (!wasAwake && !w) return;
+      if (!w && !commands(text) && !(agent.waiting && (isYes(text) || isNo(text))) && text.trim().split(/\s+/).length < 2) return;
+      hushVoice();
+    }
+    if (!w && !wasAwake && lang === "en" && maybeHindi(text)) { const h = await hearHindi(samples), x = h && wake(h); if (x) { w = x; text = h; lang = "hi"; } }
+    if (!wasAwake) {
+      if (!w) return; // Not for him: the words are dropped here, never saved or sent.
+      stay();
+      if (!w.rest) return greet(lang === "hi" ? text : "");
+      const better = out || (await hearOnline(samples)); // He was called with a request: hear the request exactly.
+      text = (better?.text && (wake(better.text)?.rest || better.text)) || w.rest; if (better?.text) { lang = ""; sure = better.sure; }
+    } else if (w) { if (!w.rest) return greet(lang === "hi" ? text : ""); text = w.rest; }
+    if (naming) { naming = false; const n = nameFrom(text); if (n === "") { stay(); return aloud("No problem. You can tell me any time.", true); } if (n) { stay(); return onName(n); } }
+    // A clear command is done at once. Anything longer in English is heard again, carefully.
+    if (lang === "en" && !agent.waiting && !commands(text) && !isSleep(text)) { const again = (await hear(samples, true)).text; text = wake(again)?.rest || again || text; }
+    if (letters(text) < 3 && !agent.waiting) return;
+    if (isSleep(text) && !agent.waiting) { drop(); agent.lang = langOf(text, agent.lang); bye(); return rest(); }
+    if (agent.waiting && !isYes(text) && !isNo(text) && text.split(" ").length < 2) return;
+    settle(text, sure, o.at);
+  }
+
+  return {
+    push(f) {
+      if (!cutter) return;
+      claps.push(f);
+      const out = cutter.push(f);
+      if (cutter.talking && (speaking || run)) {
+        if (speaking) run += f.length / 16;
+        if (speaking && run >= 200) duck(true); // He lowers his voice as soon as you start, and listens.
+        // Still talking though he is nearly silent: it is a person, not his own echo.
+        if (speaking && run >= 1000 && !cut && awake) { cut = true; hushVoice(); }
+      }
+      const o = { over: run > 0, cut, at: now() - 450 };
+      if (out.length || !cutter.talking) { run = 0; cut = false; }
+      if (!out.length && !cutter.talking && !waiting) duck(false);
+      for (const s of out) { if (waiting > 2) continue; waiting++; queue = queue.then(() => heard(s, o)).catch((e) => console.error("hearing:", e.message)).then(() => { if (early && !awake) rest(); }).finally(() => { waiting--; if (!waiting) duck(false); }); }
+    },
+    set speaking(on) { speaking = on; if (!on) { duck(false); if (awake) stay(agent.waiting || naming ? 60000 : 14000); } }, get speaking() { return speaking; },
+    /** You are talking, or he is still working out what you said. His answer waits. */
+    get holding() { return awake && !speaking && (!!cutter?.talking || waiting > 0 || !!half); },
+    get awake() { return awake; }, get ready() { return !!cutter; }, get talking() { return !!cutter?.talking; },
+    set saying(t) { saying = t; }, set teaching(f) { teaching = f; },
+    askName() { naming = true; stay(60000); },
+    stay, rest, hush, drop, reset: () => cutter?.reset(), tick() { if (awake && now() > sleepAt && !speaking && !cutter?.talking && !half && !waiting) rest(); },
+    idle: () => queue.then(() => busy),
+  };
+}

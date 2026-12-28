@@ -41,4 +41,3 @@ footer { padding: 24px var(--pad) 34px; display: flex; flex-wrap: wrap; justify-
   .steps, .cols, .plain { grid-template-columns: 1fr; gap: 34px; } .steps { margin: 36px 0 56px; } .cols { gap: 48px; } .asks { min-height: 74svh; } .day ol, .who, .more { max-width: none; } .more a { grid-template-columns: 56px 1fr; } .more img { grid-row: span 2; } .more b { font-size: 30px; align-self: end; } .more span { text-align: left; align-self: start; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before { animation: none !important; transition: none !important; } }
-#phone > p { margin: 18px 0; max-width: 62ch; line-height: 1.55; } #phone .steps { margin: 40px 0; }

@@ -2,7 +2,7 @@
 
 # Dhruv
 
-**[Download Dhruv for Windows 11](https://github.com/prabhatdubeypd/dhruv-app/releases/latest/download/Dhruv-Setup.exe)** or **[for Android](https://github.com/prabhatdubeypd/dhruv-app/releases/download/phone-1.0.0/Dhruv.apk)**
+**[Download Dhruv for Windows 11](https://github.com/prabhatdubeypd/dhruv-app/releases/latest/download/Dhruv-Setup.exe)**
 
 A voice assistant for Windows 11 that lives on your own laptop. Say "Dhruv" or "उठो ध्रुव", then ask in English, Hindi or Hinglish. He appears in the middle of the screen, gold while he listens and blue while he thinks, and folds away when he is done.
 
@@ -12,7 +12,7 @@ Made by **Prabhat Creatives**. Also see [PIP Lab](https://lab.prabhatdubey.com) 
 
 1. **Install.** Open `Dhruv-Setup.exe`. Windows may show "protected your PC", because the app is new and not signed. Press **More info**, then **Run anyway**.
 2. **Let him get ready.** The first time, he downloads his ears and voice, about 370 MB. If the internet drops, press Try again and he carries on. About 2 GB more comes later in the background.
-3. **Say "Dhruv".** Tell him your name and press Start. From now on he waits near the clock.
+3. **Say "Dhruv", or clap twice.** He asks what to call you: type any name, or press Start and tell him. From now on he waits near the clock.
 
 | Say | Or in Hindi |
 | --- | --- |
@@ -38,6 +38,10 @@ Simple commands need nothing more. Longer jobs, live facts and sharper hearing n
 
 Without this, he opens Gmail with the email written and you press Send. To let him read and send it, turn on 2-Step Verification in Google, make an [app password](https://myaccount.google.com/apppasswords), and save it in Settings under Email. Never use your normal password.
 
+### Talk naturally
+
+Take your time: he waits until you finish. Start talking while he speaks and he goes quiet and listens. A small "hmm" or "accha" lets him carry on. The two claps can be turned off in Settings, under Home.
+
 ### Stop, mute or remove him
 
 Say "stop" to quiet him. Right-click him near the clock to mute the microphone, stop him starting with Windows, or quit. To remove him, use Windows Settings, Apps.
@@ -48,9 +52,6 @@ Say "stop" to quiet him. Right-click him near the clock to mute the microphone, 
 - **He can't find someone in WhatsApp.** Install WhatsApp from the Microsoft Store, sign in, and say the name the way it is saved.
 - **He says a job needs the smart brain.** Add a key as above. If the free limit is used up, wait a little.
 
-### On an Android phone
-
-Open `Dhruv.apk` on Android 11 or newer and allow the install. His setup asks for the microphone and for Accessibility, which is how he presses buttons for you. If Accessibility is greyed out, open Settings, Apps, Dhruv, the three dots, and Allow restricted settings. Then say "Dhruv", wait for "Yes?", and ask. This is the first phone version. He can't unlock the phone, listening all day uses some battery, and after a restart he needs one tap on his notification.
 
 ## What he can do
 
@@ -60,7 +61,6 @@ Open `Dhruv.apk` on Android 11 or newer and allow the install. His setup asks fo
 - **Every day:** reminders, timers, notes, to-do, calendar, weather, news, music, a greeting when the laptop starts
 - **Work:** open and run projects, Git status and push, hand a request to Claude, ChatGPT and others
 - **Screen:** read the window in front, click, type
-- **Phone:** your own Android phone over USB debugging: open apps, battery, lock, and unlock with a PIN you saved
 - **Memory:** facts, people and past talks, which you can see, change and erase
 
 He asks before he sends, calls, deletes, installs, clicks, types or changes a setting. In a long job he asks once for each app he needs to click in, and again for anything that sends, buys or deletes. He never types passwords or makes payments.
@@ -82,7 +82,7 @@ npm test
 npm run installer  # makes release/Dhruv-Setup.exe
 ```
 
-`app` is the background app and pop-up, `server` is Dhruv, `server/skills` is what he can do, `server/jobs.js` runs long jobs, `web` is what you see, `phone` is the Android app, `site` is his website, `brand` is his logo.
+`app` is the background app and pop-up, `server` is Dhruv, `server/skills` is what he can do, `server/jobs.js` runs long jobs, `web` is what you see, `site` is his website, `brand` is his logo.
 
 Built on Whisper (MIT), Silero VAD (MIT), Omnilingual ASR (Apache 2.0), Supertonic 3 voice (OpenRAIL-M), Qwen 3.5 (Apache 2.0), sherpa-onnx (Apache 2.0), three.js, React and Electron. The rules and notices are in [licences](licences/NOTICES.txt).
 

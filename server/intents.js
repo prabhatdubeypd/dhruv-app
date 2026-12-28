@@ -58,11 +58,6 @@ const RULES = [
   R("(?:show (?:me )?(?:the )?desktop|minimi[sz]e (?:all|everything))", "show_desktop"),
   R("(?:whats|what is|what|which)(?: apps| windows)?(?: are| is)? open|list (?:the )?windows", "list_windows"),
 
-  R("(?:unlock|open) (?:my )?phone|(?:mera |mere )?(?:phone|phon|fon) (?:ko )?(?:unlock|ana?lok|kholo|khol)" + DO, "phone_unlock"),
-  R("lock (?:my )?phone|(?:mera )?(?:phone|phon|fon) lock" + DO, "phone_lock"),
-  R("(?:find|where is|wheres|ring) my phone|mera (?:phone|phon|fon) kahan hai", "phone_find"),
-  R("(?:whats |what is |check |how much )?(?:my |the )?phone(?:s)? battery(?: level| is left| left)?", "phone_battery"),
-  R(`open (.+) (?:on|in) (?:my )?phone`, "phone_open_app", (g) => ({ name: g(1) })),
 
   R("(?:send|write) (?:a )?whats ?app(?: message)? to (.+?) (?:saying|that says|that|message) (.+)", "whatsapp_send", (g) => ({ to: g(1), text: g(2) })),
   R("(?:whats ?app|message|text|msg) (.+?) (?:saying|that|ki) (.+)", "whatsapp_send", (g) => ({ to: g(1), text: g(2) })),
@@ -142,12 +137,10 @@ const RULES = [
   R("(?:uninstall|remove) (?:the )?(?:app )?(.+)", "remove_app"),
   R("open (?:the )?(display|sound|wifi|bluetooth|apps|update|battery)? ?settings", "settings_page", (g) => ({ page: (g(1) || "").toLowerCase() })),
   R(`(?:close|quit|exit)(?: the| my)? (.+?)(?: ${W})?|(.+?)(?: ${W})? (?:ko )?(?:band|close)(?: karo| kar do| kardo)`, "close_app", (g) => ({ name: g(1) || g(2) })),
-  R("(?:switch|go) to (?:the )?(.+)", "switch_app", (g) => ({ name: g(1) })),
+  R("(?:switch|go) to (?:the )?(?!sleep\\b|bed\\b)(.+)", "switch_app", (g) => ({ name: g(1) })),
   R(`(?:open|launch|start)(?: up| the| my)? (.+?)(?: ${W})?(?: please)?|(.+?)(?: ${W})? (?:ko )?${OPEN}${DO}`, "OPEN", (g) => ({ name: g(1) || g(2) })),
 ];
 
-/** Another version of him, like the phone one, can add its own commands. They are tried first. */
-export const addRules = (make) => { RULES.unshift(...make(R)); };
 
 const NAME = "(?:dhruv[a-z]?|dh?r[uo]+ph|dh?a?ru+ph?|truv|dhru|druv|druva|droov|dhroov|dhruw|dhruve|druve|droove|droof|dhruf|druf|dhrov|drov|dhrob|drub|d-?hruv|d-?hrov|d-?roof|hdhrov|dro|dharo|deharop|dhruvh|dhruo|dhruvu)";
 const CALL = "(?:(?:hey|hi|ok|okay|hello|please|are|arey|suno|oye) )*(?:(?:wake up|wakeup|get up|utho|uth|oth|otho|uth jao|utho na|jago|jag jao|jag) )?";
@@ -215,6 +208,22 @@ export function rule(text) {
 const S = (t) => sounded(t).s;
 /** "Open WhatsApp and": the person only paused. The rest is still coming. */
 export const unfinished = (t) => /\S\s+(?:and|and then|then|aur|phir|और|और फिर|फिर)[\s.,…-]*$/iu.test(t);
+/** The sentence stops on a word that needs another one: "call", "because", "मुझे". */
+export const trailing = (t) => /(?:^|\s)(?:because|but|so|or|if|to|the|a|an|my|your|of|for|with|from|in|on|at|is|are|that|um+|uh+|like|and|call|message|matlab|kyunki|kyonki|lekin|agar|mujhe|mera|meri|mere|ki|ke|ka|toh?|लेकिन|क्योंकि|मतलब|अगर|मुझे|मेरा|मेरी|मेरे|कि|के|का|की|तो|या)(?:[\s,…-]|\.{2,})*$/iu.test(t);
+/** Little sounds that mean "I'm listening, go on". */
+export const isHmm = (t) => /^\W*(?:(?:h+m+|m+h*m+|uh ?huh|ok(?:ay)?|right|yeah|yes|achh?a|ha+n?(?: ji)?|ji|wow|nice|cool|oh|हम्म*|हूँ|अच्छा|हाँ|हां|जी|ठीक(?: है)?|ओके)[\s,.!।]*)+$/iu.test(t);
+const bare = (t) => String(t).toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) || [];
+/** Is this only his own voice, come back through the microphone? */
+export const sounds = (heard, said) => { const h = bare(heard), s = new Set(bare(said)); return h.length > 0 && s.size > 0 && h.filter((w) => s.has(w)).length / h.length >= (h.length < 3 ? 1 : 0.7); };
+/** The name in the answer to "What should I call you?". Empty when they would rather not, null when it was something else. */
+export function nameFrom(t) {
+  const x = String(t).trim().replace(/[.!?।,"“”]+/g, " ").replace(/\s+/g, " ").trim();
+  if (/^(?:skip(?: it)?|no(?: thanks| thank you)?|later|nothing|not now|nahi|baad me(?:in)?|नहीं|बाद में|रहने दो)$/i.test(x)) return "";
+  const m = /^(?:(?:hi|hello|ok|okay|well|um|हाँ|हां) )*(?:(?:you can |please |just )*call me|my name(?: is|'s|’s)|(?:i am|i'm|i’m|it's|it’s|this is)|mera na+m|(?:aap )?mujhe|मेरा नाम|(?:आप )?मुझे)\s+(.+?)(?:\s+(?:please|hai|है|bulao|bulaiye|bula sakte ho|kaho|bolo|kehna|बुलाओ|बुलाइए|कहो|कहिए|बोलो|कहना|कहकर बुलाओ))*$/i.exec(x), n = (m ? m[1] : x).trim();
+  if (n.split(" ").length > (m ? 4 : 3) || n.length > 40 || !/\p{L}/u.test(n)) return null;
+  if (!m && commands(x)) return null;
+  return n.replace(/(^|\s)([a-z])/g, (_, a, b) => a + b.toUpperCase());
+}
 export const joined = (a, b) => `${a.replace(/[\s.,…-]+$/u, "")} ${b}`;
 export const trimmed = (t) => t.replace(/(?:\s+(?:and|then|aur|phir|और|फिर))+[\s.,…-]*$/iu, "");
 /** Speech models invent these lines out of silence or noise. Nobody said them. */
@@ -228,7 +237,7 @@ export function picked(text, names) {
 export const isYes = (t) => /^(?:(?:yes|yeah|yep|yup|sure|ok|okay|han|ha|ji|ji han|theek hai|thik hai|do it|go ahead|send it|send|confirm|kar do|karo|bhej do|bhejo|please|dhruv)(?: |$))+$/.test(S(t));
 export const isNo = (t) => /^(?:no|nope|nahi|nahin|nah|na|mat|cancel|dont|don't|stop|ruko|rehne do|leave it|never mind|nevermind)(?: .*)?$/.test(S(t));
 export const isStop = (t) => /^(?:(?:dhruv|hey|please|ok) )*(?:stop(?: it| talking)?|quiet|be quiet|shut up|chup(?: ho jao| raho)?|ruko|ruk jao|bas|enough)(?: dhruv)?$/.test(S(t));
-export const isSleep = (t) => /^(?:go to sleep|sleep|good ?night|so jao|so ja|thats all|that is all|bye|bye bye|goodbye|shubh ratri|shubhratri)(?: dhruv)?$/.test(S(t));
+export const isSleep = (t) => /^(?:go to sleep|sleep|good ?night|so jao|so ja|thats all|that is all|bye|bye bye|goodbye|shubh ratri|shubhratri|(?:now )?(?:you can )?(?:go to )?sleep(?: now)?)(?: now)?(?: dhruv)?$/.test(S(t));
 /** "open chrome and turn the volume down" is two commands, if both halves make sense. */
 export function commands(text) {
   const whole = /^(?:open|launch|start|find)\b/i.test(clean(text)) && rule(text);

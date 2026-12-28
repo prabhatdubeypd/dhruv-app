@@ -12,7 +12,7 @@ const o = { text: "why is the sky blue", memory: { facts: [], old: [] }, recent:
 store.setSetting("onlineUrl", "https://api.anthropic.com/v1"); store.setSetting("onlineModel", "claude-haiku-5-5"); await setSecret("onlineKey", "not-a-real-key");
 test("price adds up", () => assert.equal(cost("https://api.anthropic.com/v1", "claude-haiku-5-5", 1e6, 1e6), 0.6));
 test("he counts what he spends", async () => { reply = { choices: [{ message: { content: "Air scatters blue light." } }], usage: { prompt_tokens: 5000, completion_tokens: 100 } }; const r = await think(o); assert.equal(r.via, "online"); assert.ok(Math.abs(store.spent().usd - 0.00055) < 1e-9); });
-test("the phone PIN tool is never offered to an AI", () => { const n = sent[0].tools.map((t) => t.function.name); assert.ok(n.includes("weather")); assert.ok(!n.includes("phone_unlock") && !n.includes("OPEN")); });
+test("hidden tools are never offered to an AI", () => { const n = sent[0].tools.map((t) => t.function.name); assert.ok(n.includes("weather")); assert.ok(!n.includes("OPEN")); });
 test("private things don't go online", async () => { const n = sent.length; await think({ ...o, private: true, data: "my mail", allowTools: false }).catch(() => {}); assert.equal(sent.length, n); });
 test("an AI can't skip the question", async () => { let did = 0; const p = SKILLS.get("power"); p.run = async () => { did++; return { say: "x" }; }; const out = [], a = makeAgent((m) => out.push(m)); reply = { choices: [{ message: { tool_calls: [{ function: { name: "power", arguments: '{"action":"shutdown"}' } }] } }], usage: {} }; await a.handle("I am done with everything for today my friend"); assert.equal(did, 0); assert.ok(a.waiting); });
 test("he stops at the limit", async () => { store.addSpend(5); const n = sent.length; await think(o).catch(() => {}); assert.equal(sent.length, n); });
@@ -26,7 +26,10 @@ test("the smart brain: quick settings, a second model when busy, and a clear wor
   const r = await think({ ...o, text: "why is the sky blue", allowTools: true });
   assert.equal(r.say, "Because of light."); assert.deepEqual(calls.map((c) => c[1].model), ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]); assert.equal(calls[0][1].reasoning_effort, "low");
   assert.equal(await hearOnline(new Float32Array(1600)), null); // Off until the user chooses it.
-  store.setSetting("hearing", "online"); assert.equal(await hearOnline(new Float32Array(1600)), "Open Chrome."); assert.equal(wav(new Float32Array(10)).length, 64);
+  store.setSetting("hearing", "online"); assert.equal((await hearOnline(new Float32Array(1600))).text, "Open Chrome."); assert.equal(wav(new Float32Array(10)).length, 64);
+  // A shaky English guess is checked against Hindi, and the surer one wins.
+  const tries = []; globalThis.fetch = async (u, q) => { const l = q.body.get("language"); tries.push(l); return Response.json(l === "hi" ? { text: "मम्मी को कॉल करो", language: "hindi", segments: [{ avg_logprob: -0.2, no_speech_prob: 0.01, compression_ratio: 1 }] } : { text: "Mummy go call caro", language: "english", segments: [{ avg_logprob: -0.9, no_speech_prob: 0.01, compression_ratio: 1 }] }); };
+  assert.deepEqual(await hearOnline(new Float32Array(1600)), { text: "मम्मी को कॉल करो", sure: true }); assert.deepEqual(tries, [null, "hi"]);
   globalThis.fetch = async () => new Response("{}", { status: 401 }); store.setSetting("brain", "auto");
   assert.match((await think({ ...o, text: "tell me a joke" }).catch((e) => ({ say: e.message }))).say, /key isn't accepted/);
 });

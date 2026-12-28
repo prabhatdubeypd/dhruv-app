@@ -12,7 +12,7 @@ mkdirSync(DATA, { recursive: true });
 app.setPath("userData", join(DATA, "window"));
 app.setAppUserModelId("com.dhruv.assistant");
 app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required");
-app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion"); // He must keep hearing while other windows cover him.
+app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion,WebRtcAllowInputVolumeAdjustment"); // He must keep hearing while other windows cover him, and must never turn down the Windows microphone volume.
 
 let win, tray, brain, full = false, mic = false, quitting = false, falls = 0, hideTimer, greeted = false;
 

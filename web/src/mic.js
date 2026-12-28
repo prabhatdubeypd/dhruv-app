@@ -17,3 +17,12 @@ export async function openMic(md = navigator.mediaDevices) {
   if (!id && again) { const s = await get(again).catch(() => null); if (s) { stream.getTracks().forEach((t) => t.stop()); stream = s; } }
   return { stream, now: micNow(all) };
 }
+/** Keeps exactly one microphone open. Several parts of the page may ask for it at the same moment, and two at once would shuffle their sound together. */
+export function oneMic(open, close) {
+  let now = null, busy = null, want = false;
+  return {
+    get now() { return now; },
+    on() { want = true; if (now || busy) return busy; busy = (async () => { try { const m = await open(); if (want) now = m; else close(m); } finally { busy = null; } })(); return busy; },
+    off() { want = false; const m = now; now = null; if (m) close(m); },
+  };
+}

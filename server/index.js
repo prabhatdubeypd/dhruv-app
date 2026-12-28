@@ -8,10 +8,11 @@ import { WebSocketServer } from "ws";
 import { DATA, all, run, settings, setSetting, spent } from "./store.js";
 import { setSecret, secretList } from "./secrets.js";
 import { makeAgent } from "./agent.js";
-import { wake, called, maybeHindi, learn, nameLike, commands, isStop, isSleep, isYes, isNo, unfinished, joined, trimmed, phantom } from "./intents.js";
+import { learn, nameLike } from "./intents.js";
+import { makeListener } from "./listen.js";
+import { SKILLS } from "./skills/index.js";
 import { langOf, inHindi } from "./hindi.js";
-import { due, greeting } from "./skills/daily.js";
-import { phoneReset } from "./skills/phone.js";
+import { due, greeting, callsYou } from "./skills/daily.js";
 import { hear, hearHindi, named, speak, pieces, makeCutter, earsReady, voiceReady, warmEars, warmVoice } from "./speech.js";
 import { localReady, onlineReady, warm, hearOnline, earsOnline } from "./brain.js";
 import { psStop } from "./ps.js";
@@ -48,19 +49,19 @@ wss.on("connection", (ws) => {
   if (live) { live.send(JSON.stringify({ type: "moved" })); live.close(); }
   live = ws;
   const send = (m) => ws.readyState === 1 && ws.send(JSON.stringify(m));
-  let awake = false, sleepAt = 0, speaking = false, utter = 0, early = false, cutter = earsReady() ? makeCutter(() => { if (!awake && !early && !speaking && !teaching) { early = true; send({ type: "awake", on: true }); } }) : null;
-  const stay = (ms = 14000) => { if (!awake && !early) send({ type: "awake", on: true }); early = false; awake = true; sleepAt = Date.now() + ms; };
-  const rest = () => { if (awake || early) send({ type: "awake", on: false }); awake = early = false; };
-  let voice = Promise.resolve();
+  let utter = 0, voice = Promise.resolve();
   const aloud = (text) => { const n = utter; voice = voice.then(async () => {
     if (!voiceReady()) return;
+    for (let i = 0; L.holding && n === utter && i < 200; i++) await new Promise((r) => setTimeout(r, 60)); // You are still talking, so he waits.
+    if (n !== utter) return; L.saying = text;
     for (const p of pieces(text)) { if (n !== utter) return; const a = await speak(p); if (n !== utter || ws.readyState !== 1) return; const h = Buffer.alloc(4); h.writeUInt32LE(a.rate); const pcm = Int16Array.from(a.samples, (x) => Math.max(-1, Math.min(1, x)) * 32767); ws.send(Buffer.concat([h, Buffer.from(pcm.buffer)])); }
     send({ type: "said" });
   }).catch((e) => console.error("voice:", e.message)); };
-  const agent = makeAgent((m) => { if (m.type === "changed") return state(); send(m); if (m.type === "say") { stay(m.asking ? 60000 : 14000); if (!m.spoken) aloud(m.text); } if (m.type === "part") aloud(m.text); if (m.type === "quiet") utter++; });
-  const hush = () => { agent.halt(); };
+  const agent = makeAgent((m) => { if (m.type === "changed") return state(); send(m); if (m.type === "say") { L.stay(m.asking ? 60000 : 14000); if (!m.spoken) aloud(m.text); } if (m.type === "part") aloud(m.text); if (m.type === "quiet") utter++; });
+  const hushVoice = () => { utter++; send({ type: "quiet" }); };
   const mine = (t) => (agent.lang === "hi" ? inHindi(t).text : t);
-  const hello = (heard = "") => { if (/[\p{L}]/u.test(heard)) agent.lang = langOf(heard, agent.lang); stay(); const t = mine(HELLO[Math.floor(Math.random() * HELLO.length)]); send({ type: "say", text: t, small: true }); aloud(t); };
+  const line = (t, more) => { t = mine(t); send({ type: "say", text: t, ...more }); aloud(t); };
+  const hello = (heard = "") => { if (/[\p{L}]/u.test(heard)) agent.lang = langOf(heard, agent.lang); L.stay(); line(HELLO[Math.floor(Math.random() * HELLO.length)], { small: true }); };
 
   let teaching = 0;
   /** The user says his name a few times, and he keeps how it sounds to him. Only the spelling is kept, never the sound. */
@@ -68,78 +69,46 @@ wss.on("connection", (ws) => {
     const n = nameLike((await hear(samples)).text); if (!n) return send({ type: "teach", left: teaching, note: "I didn't catch that. Say only my name." });
     setSetting("nameHeard", [...new Set([...settings().nameHeard, n])].slice(-24)); learn(settings().nameHeard); teaching--; send({ type: "teach", left: teaching }); if (!teaching) { state(); hello(); }
   }
-  let half = null; // The start of a sentence he paused in.
-  const finish = () => { if (!half) return; if (cutter?.talking || waiting) { half.timer = setTimeout(finish, 700); return; } const t = trimmed(half.text); half = null; send({ type: "heard", text: t }); stay(); agent.handle(t); };
-  async function heard(samples) {
-    if (samples.length < 16000 * 0.25) return;
-    if (teaching) return lesson(samples);
-    const wasAwake = awake, wasSpeaking = speaking;
-    // Awake, the exact ears listen, if the user turned them on. Asleep, only this laptop does.
-    const byName = !wasAwake && !wasSpeaking && named(samples); // His name was heard as a sound.
-    if (byName && samples.length < 20000) return hello(); // Only his name: answer at once.
-    const exact = (wasAwake || byName) && !wasSpeaking ? await hearOnline(samples) : null;
-    let { text, lang } = exact != null ? { text: exact, lang: "" } : await hear(samples);
-    if (!text || /^[\s([♪*]/.test(text) || phantom(text)) return;
-    if (isStop(text)) { if (half) { clearTimeout(half.timer); half = null; } if (wasSpeaking || wasAwake) { hush(); stay(8000); } return; }
-    if (wasSpeaking) return; // His own voice can reach the microphone. Only "stop" counts while he talks.
-    let w = wake(text) || (byName ? called(text) : null);
-    if (!w && !wasAwake && lang === "en" && maybeHindi(text)) { const h = await hearHindi(samples), x = h && wake(h); if (x) { w = x; text = h; lang = "hi"; } }
-    if (!wasAwake) {
-      if (!w) return; // Not for him: the words are dropped here, never saved or sent.
-      stay();
-      if (!w.rest) return hello(lang === "hi" ? text : "");
-      const better = exact ?? (await hearOnline(samples)); // He was called with a request: hear the request exactly.
-      text = (better && (wake(better)?.rest || better)) || w.rest; if (better) lang = "";
-    } else if (w) { if (!w.rest) return hello(lang === "hi" ? text : ""); text = w.rest; }
-    // A clear command is done at once. Anything longer in English is heard again, carefully.
-    if (lang === "en" && !agent.waiting && !commands(text) && !isSleep(text)) { const again = (await hear(samples, true)).text; text = wake(again)?.rest || again || text; }
-    if ((text.match(/\p{L}/gu) || []).length < 3 && !agent.waiting) return;
-    if (isSleep(text) && !agent.waiting) { agent.lang = langOf(text, agent.lang); const bye = mine("Call me when you need me."); send({ type: "say", text: bye }); aloud(bye); return rest(); }
-    if (agent.waiting && !isYes(text) && !isNo(text) && text.split(" ").length < 2) return;
-    if (half) { clearTimeout(half.timer); text = joined(half.text, text); half = null; }
-    if (unfinished(text) && !agent.waiting) { half = { text, timer: setTimeout(finish, 4000) }; send({ type: "heard", text: `${text.replace(/[\s.]+$/, "")}…` }); return stay(); }
-    send({ type: "heard", text }); stay();
-    await agent.handle(text);
-  }
-  let queue = Promise.resolve(), waiting = 0;
-  const state = () => send({ type: "hello", ears: !!cutter, voice: voiceReady(), local: localReady(), online: onlineReady(), settings: settings(), spent: spent(), secrets: secretList() });
+  const callMe = async (name) => { const r = await SKILLS.get("my_name").run({ name }); state(); lists(); return r.say; };
+  const L = makeListener({ send, agent, makeCutter: earsReady() ? makeCutter : null, hear, hearHindi, named, hearOnline, aloud: (t) => line(t), hushVoice, greet: hello, bye: () => line("Call me when you need me."), lesson, onName: async (n) => line(await callMe(n)), clapOn: () => settings().clap });
+  L.teaching = () => teaching > 0;
+  const state = () => send({ type: "hello", ears: L.ready, you: callsYou(), voice: voiceReady(), local: localReady(), online: onlineReady(), settings: settings(), spent: spent(), secrets: secretList() });
   const lists = () => send({ type: "lists", spent: spent(), facts: all("SELECT id,text FROM fact ORDER BY id DESC LIMIT 200"), talk: all("SELECT id,at,who,text FROM talk ORDER BY id DESC LIMIT 120"), items: all("SELECT id,kind,text,due,repeat FROM item WHERE done=0 ORDER BY COALESCE(due,at)"), people: all("SELECT id,name,phone,email FROM contact ORDER BY name"), log: all("SELECT id,at,action,detail,result FROM log ORDER BY id DESC LIMIT 120") });
   const TABLE = { fact: "fact", talk: "talk", item: "item", person: "contact" };
 
   ws.on("message", async (d, binary) => {
     try {
       if (binary) {
-        if (!cutter) return;
-        const b = Buffer.from(d), f = Float32Array.from(new Int16Array(b.buffer, b.byteOffset, b.length >> 1), (x) => x / 32768);
-        for (const s of cutter.push(f)) { if (waiting > 2) continue; waiting++; queue = queue.then(() => heard(s)).catch((e) => console.error("hearing:", e.message)).then(() => { if (early && !awake) rest(); }).finally(() => { waiting--; }); }
+        const b = Buffer.from(d); L.push(Float32Array.from(new Int16Array(b.buffer, b.byteOffset, b.length >> 1), (x) => x / 32768));
         return;
       }
       const m = JSON.parse(d.toString());
-      if (m.type === "text") { hushVoice(); stay(); await agent.handle(m.text); lists(); }
+      if (m.type === "text") { L.drop(); hushVoice(); L.stay(); await agent.handle(m.text); lists(); }
       else if (m.type === "answer") { hushVoice(); await agent.handle(m.yes ? "yes" : "no"); lists(); }
-      else if (m.type === "stop") { hush(); }
-      else if (m.type === "speaking") { speaking = !!m.on; if (!speaking && awake) stay(agent.waiting ? 60000 : 14000); }
+      else if (m.type === "stop") { L.hush(); }
+      else if (m.type === "speaking") { L.speaking = !!m.on; }
       else if (m.type === "teach") { teaching = m.on ? 5 : 0; send({ type: "teach", left: teaching }); }
       else if (m.type === "forgetName") { setSetting("nameHeard", []); learn([]); state(); }
       else if (m.type === "wake") hello();
-      else if (m.type === "mic" && !m.on) cutter?.reset();
+      else if (m.type === "mic" && !m.on) L.reset();
+      else if (m.type === "callMe" && String(m.name || "").trim()) { const t = await callMe(String(m.name).trim().slice(0, 40)); if (m.say) line(t); }
+      else if (m.type === "askName") { L.askName(); line("What should I call you?"); }
       else if (m.type === "lists") lists();
       else if (m.type === "erase" && TABLE[m.what]) { run(`DELETE FROM ${TABLE[m.what]} WHERE id=?`, +m.id); lists(); }
       else if (m.type === "edit" && m.what === "fact" && m.text?.trim()) { run("UPDATE fact SET text=? WHERE id=?", String(m.text).trim(), +m.id); lists(); }
       else if (m.type === "person") { run("INSERT INTO contact(name,phone,email) VALUES(?,?,?) ON CONFLICT(name) DO UPDATE SET phone=excluded.phone,email=excluded.email", String(m.name).trim(), String(m.phone || "").replace(/\D/g, "").replace(/^(\d{10})$/, "91$1"), String(m.email || "").trim()); lists(); }
       else if (m.type === "eraseTalk") { run("DELETE FROM talk"); lists(); }
       else if (m.type === "setting") { setSetting(m.key, m.value); state(); }
-      else if (m.type === "secret") { await setSecret(m.name, m.value); if (m.name === "phonePin") phoneReset(); state(); }
+      else if (m.type === "secret") { await setSecret(m.name, m.value); state(); }
     } catch (e) { send({ type: "error", text: e.message }); }
   });
-  const hushVoice = () => { utter++; send({ type: "quiet" }); };
   const tick = setInterval(() => {
-    if (awake && Date.now() > sleepAt && !speaking && !cutter?.talking) rest();
+    L.tick();
     for (const r of due()) { const t = mine(r.kind === "timer" ? `Your ${r.text} is done.` : `Reminder: ${r.text}.`); send({ type: "say", text: t, bell: true }); aloud(t); }
   }, 1000);
-  ws.on("close", () => { clearInterval(tick); if (half) clearTimeout(half.timer); half = null; agent.halt(); utter++; if (live === ws) live = null; });
+  ws.on("close", () => { clearInterval(tick); L.drop(); agent.halt(); utter++; if (live === ws) live = null; });
   state(); lists();
-  if (greet) { greet = false; setTimeout(() => { if (ws.readyState !== 1 || awake) return; const t = greeting(); stay(); send({ type: "say", text: t }); aloud(t); }, 1500); }
+  if (greet) { greet = false; setTimeout(() => { if (ws.readyState !== 1 || L.awake) return; const t = greeting(); L.stay(); send({ type: "say", text: t }); aloud(t); }, 1500); }
 });
 
 /* When his window has been closed for a minute he stops too, so nothing is left running. */

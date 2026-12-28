@@ -9,7 +9,7 @@ import { langOf, inHindi } from "./hindi.js";
 export function makeAgent(send) {
   /** Hands over each sentence as soon as the laptop AI finishes it, so he starts talking early. */
   const aloud = (mine) => { let buf = "", any = false; return { onText: (t) => { if (mine !== turn) return; buf += t; let m; while ((m = buf.match(/^([\s\S]{12,}?[.!?।])\s+/))) { buf = buf.slice(m[0].length); const t = honest(m[1]); if (t) { any = true; send({ type: "part", text: t }); } } }, end: () => { const t = honest(buf); if (any && t) send({ type: "part", text: t }); return any; } }; };
-  let lang = "en", pending = null, choice = null, stop = new AbortController(), turn = 0;
+  let lang = "en", pending = null, choice = null, stop = new AbortController(), turn = 0, thinking = 0;
   const say = (text, more = {}) => { addTalk("dhruv", text); send({ type: "say", text, ...more }); return text; };
   /** One of his own lines, said in the language he was spoken to. Private words are never sent out for translation. */
   async function tell(text, more = {}, priv = false) {
@@ -72,6 +72,9 @@ export function makeAgent(send) {
     get lang() { return lang; }, set lang(x) { lang = x; },
     get waiting() { return !!pending && pending.until > Date.now(); },
     get busy() { return !!job; },
+    /** Only thinking so far. Nothing has been done yet, so it can still be dropped when more words arrive. */
+    get thinking() { return thinking > 0 && thinking === turn; },
+    forget() { stop.abort(); stop = new AbortController(); turn++; thinking = 0; },
     halt() { job?.abort(); job = null; stop.abort(); stop = new AbortController(); turn++; drop(); send({ type: "quiet" }); },
     async handle(raw) {
       const text = String(raw).trim().slice(0, 2000), mine = ++turn;
@@ -95,7 +98,7 @@ export function makeAgent(send) {
         const cmd = routine ? routine[1].map(rule).filter(Boolean) : commands(text);
         if (cmd) return await steps(cmd, text);
         const live = aloud(mine);
-        const r = await think({ text, lang, memory, recent, signal: stop.signal, allowTools: true, onText: live.onText });
+        thinking = mine; const r = await think({ text, lang, memory, recent, signal: stop.signal, allowTools: true, onText: live.onText }).finally(() => { if (thinking === mine) thinking = 0; });
         if (mine !== turn) return;
         // "Find the weather and tell Rahul": looking it up is only the first half, so it becomes a job.
         if (r.calls?.length && r.calls.every((c) => LOOK.has(c.tool)) && text.split(/\s+/).length > 6 && /\b(?:and|then|aur|phir)\b|और|फिर/i.test(text)) r.calls = [{ tool: "do_job", args: { goal: text } }];

@@ -26,7 +26,7 @@ export const sayWhen = (d) => { const x = new Date(d), t = new Date(), k = (y) =
 const list = (kind) => all("SELECT * FROM item WHERE kind=? AND done=0 ORDER BY COALESCE(due,at)", kind);
 const JOKES = ["I told my laptop I needed a break. It said it would go to sleep.", "Why was the computer cold? It left its Windows open.", "I would tell you a joke about Wi-Fi, but you might not get it.", "My favourite exercise is jumping to conclusions. It needs no internet."];
 let joke = Math.floor(Math.random() * JOKES.length);
-const callsYou = () => all("SELECT text FROM fact WHERE text LIKE 'My name is %' ORDER BY id DESC LIMIT 1")[0]?.text.slice(11) || "";
+export const callsYou = () => all("SELECT text FROM fact WHERE text LIKE 'My name is %' ORDER BY id DESC LIMIT 1")[0]?.text.slice(11) || "";
 const TALKS = {
   me: () => (callsYou() ? `You are ${callsYou()}.` : "You haven't told me your name yet. Say my name is, and then your name."),
   you: () => "I'm Dhruv, your assistant on this laptop.", maker: () => "Prabhat Creatives made me.",
