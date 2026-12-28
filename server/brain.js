@@ -69,7 +69,8 @@ const tools = (list = [...SKILLS.values()].filter((s) => !s.hidden)) => list.map
 const MORE = { type: "function", function: { name: "more_tools", description: "Look for another tool, when none of these can do what the user asked", parameters: { type: "object", properties: { need: { type: "string", description: "what the tool should do, in simple English words" } } } } };
 /* The spare brain: Google's free plan. It never gets files, email, the screen or anything he read from them. */
 const SPARE = { url: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-3.5-flash-lite" };
-export const spareReady = () => hasSecret("backupKey");
+const spareKey = () => ["backupKey", "geminiKey"].find(hasSecret); // A Gemini key saved as a main brain is also good as the spare.
+export const spareReady = () => !!spareKey();
 const seeLimits = (r, model) => { const n = (k) => { const v = r.headers.get(`x-ratelimit-${k}-requests`); return v == null ? null : +v; }; if (n("limit")) live.limits[model] = { left: n("remaining"), all: n("limit"), at: Date.now() }; };
 /** Reads an answer as it is being written, and passes on each piece. */
 async function readStream(r, onText) {
@@ -83,7 +84,7 @@ async function readStream(r, onText) {
   m.tool_calls = m.tool_calls.filter(Boolean); return { choices: [{ message: m }], usage };
 }
 async function askOnline(o, model) {
-  const { text, lang = "en", memory, recent, data, signal, allowTools, spare } = o, to = spare ? { name: "Gemini", key: "backupKey", url: SPARE.url, model: SPARE.model, how: "chat" } : o.to || brainFor("talk"), base = to.url, key = await getSecret(to.key);
+  const { text, lang = "en", memory, recent, data, signal, allowTools, spare } = o, to = spare ? { name: "Gemini", key: spareKey(), url: SPARE.url, model: SPARE.model, how: "chat" } : o.to || brainFor("talk"), base = to.url, key = await getSecret(to.key);
   const u = new URL(base), stream = !!o.onText, groq = u.hostname === "api.groq.com"; model ??= to.model; const offer = allowTools ? pickTools(o.need || text, recent, SKILLS) : null;
   if (!spare && overLimit()) throw Object.assign(new Error("The smart brain has reached your monthly limit"), { budget: true });
   if (u.protocol !== "https:") throw new Error("The online AI address must start with https");
@@ -226,7 +227,7 @@ export async function compose(prompt, { priv = false, max = 1800, lang = "", sig
     if (to.how !== "chat") { const a = await ask(to, { messages: [{ role: "system", content: sys }, { role: "user", content: prompt }], max: max + 6000, effort: "low" }, signal).catch(() => null); if (a) { addSpend(a.usd); if (a.message.content) return a.message.content.trim(); } }
     for (const b of [to, to.id && basic()]) if (b && b.how === "chat") for (const m of new Set([b.model, b.small])) { const t = await post(b.url, await getSecret(b.key), m).catch(() => ""); if (t) return t; }
   }
-  if (s.brain !== "local" && !priv && spareReady()) { const t = await post(SPARE.url, await getSecret("backupKey"), SPARE.model).catch(() => ""); if (t) return t; }
+  if (s.brain !== "local" && !priv && spareReady()) { const t = await post(SPARE.url, await getSecret(spareKey()), SPARE.model).catch(() => ""); if (t) return t; }
   if (!localReady()) return null;
   const { session } = await local(); const job = line.then(async () => { session.setChatHistory([{ type: "system", text: sys }]); return session.prompt(prompt.slice(0, 7000), { maxTokens: 700, signal, budgets: { thoughtTokens: 0 } }); }); line = job.catch(() => {}); return job;
 }
