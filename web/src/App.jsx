@@ -68,7 +68,7 @@ export default function App() {
   useEffect(() => shell?.onFull(setFull), []);
   const { send, info } = g, known = !!info;
   useEffect(() => shell?.onSettings(() => { setTab("settings"); send({ type: "lists" }); }), [send]);
-  useEffect(() => { if (known) shell?.ready(!info.secrets.onlineKey); }, [known]);
+  useEffect(() => { if (known) shell?.ready(!info.online); }, [known]);
   useEffect(() => { shell?.active(active); }, [active, full]);
   useEffect(() => { if (!hint || !g.mic) return; const t = setTimeout(() => setHint(false), 6000); return () => clearTimeout(t); }, [hint, g.mic]);
   const { note, clearNote } = g;

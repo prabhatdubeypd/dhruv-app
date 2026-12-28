@@ -46,6 +46,7 @@ export function makeListener({ send, agent, makeCutter, hear, hearHindi, hearQui
     if (more || hang) send({ type: "heard", text: `${text.replace(/[\s.]+$/, "")}…` });
   }
 
+  let wrongName = { n: 0, at: 0 };
   async function heard(samples, o) {
     if (samples.length < 16000 * 0.25) return;
     if (teaching()) return lesson(samples);
@@ -59,14 +60,14 @@ export function makeListener({ send, agent, makeCutter, hear, hearHindi, hearQui
     const first = wasAwake && samples.length < 16000 * 5 ? await hearQuick(samples) : null;
     if (first && o.over && (isStop(first) || (!agent.waiting && isHmm(first)) || sounds(first, saying))) { if (isStop(first)) { hush(); stay(8000); } return; }
     const clear = first && !half && (plain(first) || isStop(first) || isSleep(first) || (agent.waiting && (isYes(first) || isNo(first))));
-    const out = clear ? { text: first, sure: true } : wasAwake || byName ? await hearOnline(samples) : null;
+    const out = clear ? { text: first, sure: true } : first === "" || (byName && wrongName.n > 2 && now() - wrongName.at < 18e5) ? null : wasAwake || byName ? await hearOnline(samples) : null; // Faint noise, and a TV that sounds like his name, stay with the laptop's own ears.
     let { text, lang, sure = true } = out ? { text: out.text, lang: "", sure: out.sure } : await hear(samples);
     if (!text && !out && !sure && wasAwake && !over && !sorry) { sorry = true; stay(); return aloud("Sorry, I didn't catch that. Say it again?", true); }
     if (!text || /^[\s([♪*]/.test(text) || phantom(text)) return;
     text = fix(text);
     if (moving() && !wasAwake && commands(text)?.[0].tool === "dance") return hush(); // "Stop dancing" needs no name.
     if (isStop(text)) { if (moving() && !wasAwake) return hush(); if (o.over || speaking || wasAwake) { hush(); stay(8000); } return; }
-    let w = wake(text) || (byName ? called(text) : null);
+    let w = wake(text) || (byName ? called(text) : null); if (byName) wrongName = w ? { n: 0, at: 0 } : { n: wrongName.n + 1, at: now() };
     if (over) {
       // His own voice can reach the microphone, and "hmm" only means go on.
       if (sounds(text, saying) || (isHmm(text) && !agent.waiting)) return;

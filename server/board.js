@@ -47,7 +47,7 @@ export async function board() {
   for (const a of ap.filter((x) => !DULL.test(x.name)).slice(0, 70)) put("apps", a.id, a.name, "", "Open");
   for (const t of all("SELECT text,at FROM talk WHERE who='you' ORDER BY id DESC LIMIT 40")) put("talks", "", t.text, new Date(t.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }));
   for (const x of SKILLS.values()) if (!x.hidden) put("skills", x.name, x.name.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()), x.desc);
-  const left = Object.entries(live.limits).filter(([, x]) => Date.now() - x.at < 24 * 36e5).map(([m, x]) => ({ name: m.split("/").pop(), left: x.left, all: x.all }));
+  const left = Object.entries(live.limits).filter(([, x]) => Date.now() - x.at < 24 * 36e5 && x.all && x.left != null).map(([m, x]) => ({ name: m === "whisper-large-v3" ? "Exact hearing" : m === "whisper-large-v3-turbo" ? "Exact hearing, spare" : m.split("/").pop(), left: x.left, all: x.all }));
   return { groups: GROUPS.map(([id, name]) => ({ id, name, n: nodes.filter((x) => x.g === id).length })).filter((g) => g.n), nodes, links: links(nodes), apps, brain: brainName(), left, spent: spent(), calendarNote: day.error || "", today: day.map((e) => ({ text: e.text, at: e.at, end: e.end, day: e.day, where: e.where })), work: clients().filter((c) => c.due).sort((a, b) => a.due - b.due).slice(0, 5).map((c) => ({ name: c.name, work: c.work || "", due: c.due })) };
 }
 /** Which of the user's projects have work that isn't saved in Git yet. Asked for after the map is up, because it takes a while. */

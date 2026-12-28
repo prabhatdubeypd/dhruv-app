@@ -34,7 +34,17 @@ Simple commands need nothing more. Longer jobs, live facts and sharper hearing n
 
 1. Sign in at [console.groq.com/keys](https://console.groq.com/keys) and press Create API Key.
 2. Right-click Dhruv near the clock and press Settings.
-3. Under Smart brain choose Groq, paste the key and press Save. You set a monthly limit there.
+3. Under Smart brain, paste it in “Groq key, free” and press Save. You set a monthly limit there.
+
+### Use Claude, ChatGPT or Gemini
+
+Groq is free and quick. For harder jobs you can give him a stronger brain with your own key:
+
+1. Make a key: [Claude](https://platform.claude.com/keys/api-keys), [ChatGPT](https://platform.openai.com/api-keys) or [Gemini](https://aistudio.google.com/api-keys).
+2. In Settings, under Smart brain, choose it in “Who thinks” and pick the model.
+3. Paste the key and press Save. He tells you whether it works.
+
+Claude and ChatGPT keys are paid, and an app plan such as ChatGPT Plus is not a key. Gemini has a free plan. Keep your Groq key too: it does the exact hearing, and it answers when the other one can’t. To spend less, choose “Long jobs, writing and my screen”.
 
 ### Give him a whole job
 

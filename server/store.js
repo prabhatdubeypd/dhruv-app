@@ -37,7 +37,7 @@ export const close = () => { cache.clear(); db.close(); };
 export const DEFAULTS = {
   saveTalk: true, brain: "auto", monthlyLimit: 2, ollamaModel: "", onlineReadsPrivate: false, city: "", hearing: "laptop", nameHeard: [], subtitles: false, voice: "natural", clap: true, whistle: true, botName: "Dhruv", callMe: "", speaker: 6,
   fixes: {}, pace: 1, talk: "normal", mood: "calm", musicApp: "", quietFrom: "", quietTo: "", quietHow: "soft", onlyMe: false, clipHistory: false, breaks: 0, guest: false, sites: [], setups: {}, mySkills: {}, templateFolder: "", off: [], business: "", homeUrl: "", look: "gold", shape: "rings", dance: false, handSigns: false, subSize: "normal", subPlace: "bottom", updates: true,
-  onlineUrl: "", onlineModel: "", emailUser: "", imapHost: "imap.gmail.com", smtpHost: "smtp.gmail.com",
+  onlineUrl: "", onlineModel: "", thinker: "", thinkerModel: "", thinkFor: "all", emailUser: "", imapHost: "imap.gmail.com", smtpHost: "smtp.gmail.com",
   browser: "", routines: { "work mode": ["open visual studio code", "open brave", "open spotify"] },
 };
 export function settings() {

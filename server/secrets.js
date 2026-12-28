@@ -4,8 +4,9 @@ import { DATA } from "./store.js";
 import { ps } from "./ps.js";
 
 /* Keys and passwords, locked with this Windows account (DPAPI). They can be replaced or removed, never shown again. */
-const NAMES = ["onlineKey", "emailPassword", "backupKey", "homeKey", "calendarUrl"];
+const NAMES = ["onlineKey", "emailPassword", "backupKey", "homeKey", "calendarUrl", "claudeKey", "openaiKey", "geminiKey"];
 const file = (n) => { if (!NAMES.includes(n)) throw new Error("Unknown secret"); return join(DATA, `${n}.locked`); };
+export const secretFile = file;
 export const hasSecret = (n) => existsSync(file(n));
 export const secretList = () => Object.fromEntries(NAMES.map((n) => [n, hasSecret(n)]));
 const open = new Map(); // Unlocking takes a moment, so it happens once per run.

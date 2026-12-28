@@ -37,6 +37,7 @@ import { version, check } from "./update.js";
 import { board, unsaved, openPoint } from "./board.js";
 import { forgetCalendar } from "./agenda.js";
 import { brainName, ollamaModels } from "./brain.js";
+import { keepKey, moveOld } from "./thinkers.js";
 import { takePiece } from "./skills/reach.js";
 import * as backup from "./backup.js";
 
@@ -170,7 +171,7 @@ wss.on("connection", (ws) => {
       else if (m.type === "person") { run("INSERT INTO contact(name,phone,email) VALUES(?,?,?) ON CONFLICT(name) DO UPDATE SET phone=excluded.phone,email=excluded.email", String(m.name).trim(), String(m.phone || "").replace(/\D/g, "").replace(/^(\d{10})$/, "91$1"), String(m.email || "").trim()); lists(); }
       else if (m.type === "eraseTalk") { run("DELETE FROM talk"); lists(); }
       else if (m.type === "setting" && m.key !== "botName") { setSetting(m.key, m.value); state(); if (m.key === "guest") { agent.forgetTalk(); lists(); } if (m.key === "speaker" || m.key === "pace") { hushVoice(); line("This is how I sound now."); } if (m.key === "handSigns" && m.value && !hasPart("hands")) { send({ type: "error", text: "Getting the part that sees hands. 20 MB, once." }); await getPart("hands"); state(); send({ type: "error", text: "" }); } }
-      else if (m.type === "secret") { await setSecret(m.name, m.value); if (m.name === "calendarUrl") forgetCalendar(); state(); }
+      else if (m.type === "secret") { const k = await keepKey(m.name, String(m.value || "")); if (k) k.ok ? line(k.text) : send({ type: "error", text: k.text }); if (m.name === "calendarUrl") forgetCalendar(); state(); }
     } catch (e) { send({ type: "error", text: e.message }); }
   });
   /* Things he says without being asked. When nobody has talked to him for a while, he also keeps them for "what did I miss". */
@@ -203,6 +204,7 @@ function openWindow() {
   spawn("explorer.exe", [`http://localhost:${PORT}/`], { detached: true, stdio: "ignore" }).unref();
 }
 server.on("error", (e) => { if (e.code === "EADDRINUSE") { console.log("Dhruv is already running. Opening his window."); if (!process.argv.includes("--no-window")) openWindow(); setTimeout(() => process.exit(0), 500); } else throw e; });
+moveOld();
 server.listen(PORT, "127.0.0.1", async () => {
   console.log(`Dhruv is awake at http://localhost:${PORT}`);
   writeFileSync(join(DATA, "running.txt"), String(process.pid));

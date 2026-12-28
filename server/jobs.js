@@ -68,7 +68,7 @@ export async function runJob({ goal, lang, signal, act, perform, ask, question =
       done.push(c.tool); messages.push({ role: "tool", tool_call_id: c.id, content: out || "Done." });
     }
     // Old results are shortened, so a long job stays small and quick.
-    const t = messages.filter((m) => m.role === "tool"); t.slice(0, -2).forEach((m) => { m.content = cut(m.content, 260); });
+    const t = messages.whole ? [] : messages.filter((m) => m.role === "tool"); t.slice(0, -2).forEach((m) => { m.content = cut(m.content, 260); });
     if (asked > 12) return "That needs too many yeses, so I stopped there.";
   }
   return "I ran out of steps, so I stopped there.";
