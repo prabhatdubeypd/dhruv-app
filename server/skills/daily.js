@@ -5,7 +5,7 @@ import { best } from "../match.js";
 import { live, L } from "../live.js";
 import { agenda } from "../agenda.js";
 
-const NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, thirty: 30, forty: 40, half: 0.5, a: 1, an: 1, ek: 1, do: 2, teen: 3, char: 4, paanch: 5, panch: 5, das: 10, pandrah: 15, bees: 20, tees: 30 };
+const NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, thirty: 30, forty: 40, half: 0.5, a: 1, an: 1, ek: 1, do: 2, teen: 3, char: 4, paanch: 5, panch: 5, pach: 5, das: 10, pandrah: 15, bees: 20, tees: 30 };
 const n = (x) => (x == null ? NaN : NUM[x.toLowerCase()] ?? parseFloat(x));
 /** Turns "in 5 minutes", "at 6:30 pm" or "tomorrow at 9" into a time. */
 export function when(t, now = new Date()) {

@@ -16,7 +16,7 @@ import { SKILLS } from "./skills/index.js";
 import { rename } from "./name.js";
 import { langOf, inHindi } from "./hindi.js";
 import { due, greeting, callsYou } from "./skills/daily.js";
-import { hear, hearHindi, hearQuick, named, speak, pieces, makeCutter, earsReady, voiceReady, warmEars, warmVoice } from "./speech.js";
+import { soundIs, hear, hearHindi, hearQuick, named, speak, pieces, makeCutter, earsReady, voiceReady, warmEars, warmVoice } from "./speech.js";
 import { localReady, onlineReady, warm, hearOnline, earsOnline, earsTired } from "./brain.js";
 import { psStop } from "./ps.js";
 import { live as now, modeText } from "./live.js";
@@ -99,7 +99,7 @@ wss.on("connection", (ws) => {
       const p = print(samples); if (p) now.enrol.push(p); send({ type: "teach", left: 4 - now.enrol.length, voice: true });
       if (now.enrol.length >= 4) { learnVoice(now.enrol); now.enrol = null; setSetting("onlyMe", true); state(); line("I know your voice now. I'll only answer you. You can turn that off in Settings."); } return;
     }
-    const n = nameLike((await hear(samples)).text); if (!n) return send({ type: "teach", left: teaching, note: "I didn't catch that. Say only my name." });
+    const n = nameLike((await hear(samples)).text); if (!n || !likeName(n)) return send({ type: "teach", left: teaching, note: n ? `That sounded like “${n}”. Say only my name, clearly.` : "I didn't catch that. Say only my name." });
     setSetting("nameHeard", [...new Set([...settings().nameHeard, n])].slice(-24)); learn(settings().nameHeard); teaching--; send({ type: "teach", left: teaching }); if (!teaching) { state(); hello(); }
   }
   /** Typing for the user, or writing down a meeting. Every word goes there until they say stop. */
@@ -119,7 +119,7 @@ wss.on("connection", (ws) => {
     const r = await typeOut(`${fixed(text)} `); if (r === "me") send({ type: "error", text: "Click where you want the words, then speak." }); if (r === "secret") { now.tape = null; send({ type: "tape", on: "" }); line("That's a password box, so I stopped typing."); }
   };
   const callMe = async (name) => { const r = await SKILLS.get("call_me").run({ names: name }); state(); lists(); return r.say; };
-  const L = makeListener({ send, agent, makeCutter: earsReady() ? makeCutter : null, hear, hearHindi, hearQuick, plain: plainCommand, named, hearOnline: async (s) => { if (!earsOnline()) return null; const r = await hearOnline(s), t = earsTired(); if (t) { send({ type: "error", text: t }); } return r; }, aloud: (t) => line(t), hushVoice, greet: hello, bye: () => line("Call me when you need me.", { often: 0.4 }), lesson, onName: async (n) => line(await callMe(n)), clapOn: () => settings().clap, whistleOn: () => settings().whistle, why: (w) => console.log(`${new Date().toLocaleString("en-IN")} opened by ${w}`), tape: () => now.tape, onTape, isMe, moving: () => now.dancing, fix: (t) => sensible(fixed(t)) });
+  const L = makeListener({ send, agent, makeCutter: earsReady() ? makeCutter : null, hear, hearHindi, hearQuick, plain: plainCommand, named, hearOnline: async (s) => { if (!earsOnline()) return null; const r = await hearOnline(s), t = earsTired(); if (t) { send({ type: "error", text: t }); } return r; }, aloud: (t) => line(t), hushVoice, greet: hello, bye: () => line("Call me when you need me.", { often: 0.4 }), lesson, onName: async (n) => line(await callMe(n)), clapOn: () => settings().clap, whistleOn: () => settings().whistle, soundIs, why: (w) => console.log(`${new Date().toLocaleString("en-IN")} opened by ${w}`), tape: () => now.tape, onTape, isMe, moving: () => now.dancing, fix: (t) => sensible(fixed(t)) });
   L.teaching = () => teaching > 0 || !!now.enrol;
   const state = () => send({ type: "hello", ears: L.ready, you: settings().callMe || callsYou(), voice: voiceReady(), local: localReady(), online: onlineReady(), brain: brainName(), ollama, settings: settings(), spent: spent(), secrets: secretList(), handsReady: hasPart("hands"), knowsVoice: !!known(), version, update: now.update });
   setTimeout(() => board().catch(() => {}), 15000); // Looks through the folders early, so the dashboard opens at once.

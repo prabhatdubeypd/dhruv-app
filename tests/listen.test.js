@@ -1,6 +1,6 @@
 import test, { after } from "node:test"; import assert from "node:assert/strict"; import { mkdtempSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
 process.env.DHRUV_DATA = mkdtempSync(join(tmpdir(), "dhruv-")); const store = await import("../server/store.js"); after(() => store.close());
-const { makeListener } = await import("../server/listen.js"), { trailing, isHmm, sounds, nameFrom, isSleep, commands, plainCommand, wake } = await import("../server/intents.js"), { makeClaps, makeWhistle } = await import("../server/clap.js");
+const { makeListener } = await import("../server/listen.js"), { trailing, isHmm, sounds, nameFrom, isSleep, commands, plainCommand, wake, likeName, nameIs } = await import("../server/intents.js"), { makeClaps, makeWhistle } = await import("../server/clap.js");
 const nap = (ms) => new Promise((r) => setTimeout(r, ms)), CHUNK = new Float32Array(1600);
 /** A pretend room. say() is a spoken piece: `ms` long, then the words come out. */
 function room({ slow = 0 } = {}) {
@@ -29,7 +29,7 @@ test("small words", () => { assert.ok(isHmm("ok, right")); assert.ok(!isHmm("ok 
 const R = 16000, noise = (n, a) => Float32Array.from({ length: n }, () => (Math.random() * 2 - 1) * a);
 const room2 = (parts, sec = 3) => { const f = noise(R * sec, 0.002); for (const [at, amp, tau] of parts) for (let i = 0, s = Math.floor(at * R); i < R * 0.2 && s + i < f.length; i++) f[s + i] += (Math.random() * 2 - 1) * amp * Math.exp(-i / (R * tau)); return f; };
 const count = (f) => { let n = 0; const c = makeClaps(() => n++); for (let i = 0; i < f.length; i += 1600) c.push(f.slice(i, i + 1600)); return n; };
-test("two claps wake him; one, three or a long hiss don't", () => { let hit = 0; for (let k = 0; k < 40; k++) hit += count(room2([[0.5, 0.6, 0.012], [0.9 + (k % 5) * 0.08, 0.5, 0.012]])); assert.ok(hit >= 38, `${hit} of 40`); let bad = 0; for (let k = 0; k < 20; k++) bad += count(room2([[0.5, 0.6, 0.012]])) + count(room2([[0.5, 0.6, 0.012], [0.85, 0.6, 0.012], [1.2, 0.6, 0.012]])) + count(room2([[0.5, 0.5, 0.2], [1.1, 0.5, 0.2]])); assert.equal(bad, 0); });
+test("two claps wake him; one, three or a long hiss don't", () => { let hit = 0; for (let k = 0; k < 40; k++) hit += count(room2([[0.5, 0.6, 0.03], [0.9 + (k % 5) * 0.08, 0.5, 0.03]])); assert.ok(hit >= 38, `${hit} of 40`); let bad = 0; for (let k = 0; k < 20; k++) bad += count(room2([[0.5, 0.6, 0.03]])) + count(room2([[0.5, 0.6, 0.03], [0.85, 0.6, 0.03], [1.2, 0.6, 0.03]])) + count(room2([[0.5, 0.5, 0.2], [1.1, 0.5, 0.2]])); assert.equal(bad, 0); });
 
 const blow = (sec, hz, slide = 0, amp = 0.2, n = 0.004) => { const f = noise(R * 2.5, n); let p = 0; for (let i = 0; i < sec * R; i++) { p += (2 * Math.PI * (hz + (slide * i) / (sec * R))) / R; f[R / 2 + i] += Math.sin(p) * amp * Math.min(1, i / 400, (sec * R - i) / 400); } return f; };
 const blown = (f) => { let n = 0; const w = makeWhistle(() => n++); for (let i = 0; i < f.length; i += 1600) w.push(f.slice(i, i + 1600)); return n; };
@@ -41,7 +41,7 @@ test("a whistle counts; a beep, a hum, a voice-like sound and a long tone don't"
 test("a whistle wakes him, and the next one sends him to sleep", async () => { const x = room(), w = blow(0.5, 1500), go = () => { for (let i = 0; i < w.length; i += 1600) x.L.push(w.slice(i, i + 1600)); }; go(); assert.equal(x.greeted, 1); assert.ok(x.L.awake); go(); assert.ok(!x.L.awake); assert.equal(x.greeted, 1); });
 test("faint noise and a TV that sounds like his name don't use up the online ears", async () => { const x = room(); x.L.stay(); await x.say(""); assert.equal(x.online || 0, 0);
   let online = 0; const out = [], L = makeListener({ send() {}, agent: { waiting: false, lang: "en", halt() {}, forget() {}, handle: async () => {} }, makeCutter: () => ({ push: () => out.splice(0), get talking() { return false; }, reset() {} }), hear: async () => ({ text: "some words from the TV", lang: "en" }), hearHindi: async () => null, named: () => true, hearOnline: async () => { online++; return { text: "some words from the TV", sure: true }; }, aloud() {}, hushVoice() {}, greet() {}, bye() {} });
-  for (let i = 0; i < 8; i++) { out.push(new Float32Array(32000)); L.push(CHUNK); await L.idle(); } assert.equal(online, 3); });
+  for (let i = 0; i < 8; i++) { out.push(new Float32Array(32000)); L.push(CHUNK); await L.idle(); } assert.ok(online <= 2, `${online}`); });
 
 test("typing, clicks and things put on the desk are not claps", () => {
   const taps = (gap, amp, tau, sec = 60) => { const p = []; for (let t = 0.3; t < sec - 0.3; t += gap * (0.6 + Math.random() * 0.8)) p.push([t, amp * (0.5 + Math.random() * 0.5), tau]); return room2(p, sec); };
@@ -55,3 +55,11 @@ test("a word that only sounds like his name doesn't open him", async () => {
     out.push(new Float32Array(9000)); L.push(CHUNK); await L.idle(); assert.equal(greets, want, `${q} / ${h}`); if (!want) assert.ok(!sent.some((m) => m.type === "awake"), `${q} opened him`);
   }
 });
+test("measured from real hands: the second clap may be three times as loud, and a clap lasts a tenth of a second", () => { let n = 0; for (let k = 0; k < 20; k++) n += count(room2([[1.2, 0.25, 0.03], [1.55, 0.8, 0.03]], 4)); assert.ok(n >= 18, `${n} of 20`); });
+test("the sound checker has the last word, and a short whistle counts when it agrees", async () => { for (const [says, want] of [[true, 1], [false, 0], [null, 0]]) { let greets = 0; const L = makeListener({ send() {}, agent: { waiting: false, thinking: false, halt() {}, forget() {} }, makeCutter: () => ({ push: () => [], talking: false, reset() {} }), hear: async () => ({ text: "" }), hearHindi: async () => null, named: () => false, hearOnline: async () => null, aloud() {}, hushVoice() {}, greet: () => greets++, bye() {}, soundIs: () => says }), w = blow(0.22, 1300); for (let i = 0; i < w.length; i += 1600) L.push(w.slice(i, i + 1600)); assert.equal(greets, want, `${says}`); } });
+test("other words are never learned as his name", () => { for (const t of ["thats it", "i m not", "10 gram", "olalarad", "run", "drum", "true"]) assert.ok(!likeName(t), t); for (const t of ["druv", "dhruva", "dru", "druff", "dhroov"]) assert.ok(likeName(t), t); nameIs("Ram"); try { for (const t of ["run", "thats it", "i m not", "olalarad", "10 gram"]) assert.ok(!likeName(t), t); for (const t of ["ram", "raam", "rum"]) assert.ok(likeName(t), t); } finally { nameIs("Dhruv"); } });
+test("before he is called, nothing goes to the online ears unless his name was heard", async () => { const x = room(); await x.say("so I told her about the party"); assert.equal(x.online || 0, 0); });
+test("spoken Hindi and Hinglish with app names anywhere in the sentence", () => { const c = (t) => commands(t)?.map((x) => [x.tool, x.args.to || x.args.query || x.args.action || x.args.name]);
+  for (const t of ["मम्मी को व्हाट्सऐप पर कॉल करो", "मम्मी को व्हहात्सप्प पर कैल करो", "व्हाट्सऐप से मम्मी को कॉल करो", "मम्मी को कॉल करो व्हाट्सऐप से"]) assert.deepEqual(c(t), [["whatsapp_call", "मम्मी"]], t);
+  assert.deepEqual(c("लैपटॉप को स्लीप कर दो"), [["power", "sleep"]]); assert.deepEqual(c("youtube pe arijit singh ka gana chalao"), [["play", "arijit singh"]]); assert.deepEqual(c("ओपन व्हाट्सऐप"), [["OPEN", "व्हाट्सऐप"]]);
+  assert.equal(commands("मम्मी को मैसेज भेजो कि व्हाट्सऐप पर आओ")[0].args.text, "व्हाट्सऐप पर आओ"); });

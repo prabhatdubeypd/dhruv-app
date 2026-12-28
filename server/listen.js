@@ -13,7 +13,7 @@ export function louder(f) { let top = 0; for (const x of f) { const a = Math.abs
 export function makeGain() { let peak = 0.05; return (f) => { let top = 0; for (const x of f) top = Math.max(top, Math.abs(x)); peak = Math.max(top, peak * 0.99, 0.002); const g = peak < 0.04 ? Math.min(6, 0.04 / peak) : 1; return g > 1.05 ? f.map((x) => x * g) : f; }; }
 const letters = (t) => (t.match(/\p{L}/gu) || []).length;
 
-export function makeListener({ send, agent, makeCutter, hear, hearHindi, hearQuick = async () => null, plain = () => false, named, hearOnline, aloud, hushVoice, greet, bye, lesson, onName, tape = () => null, onTape = async () => {}, isMe = () => true, moving = () => false, fix = (t) => t, clapOn = () => true, whistleOn = () => true, why = () => {}, now = Date.now, wait = WAIT }) {
+export function makeListener({ send, agent, makeCutter, hear, hearHindi, hearQuick = async () => null, plain = () => false, named, hearOnline, aloud, hushVoice, greet, bye, lesson, onName, tape = () => null, onTape = async () => {}, isMe = () => true, moving = () => false, fix = (t) => t, clapOn = () => true, whistleOn = () => true, soundIs = () => null, why = () => {}, now = Date.now, wait = WAIT }) {
   let awake = false, sleepAt = 0, speaking = false, naming = false, teaching = () => false, saying = "";
   let half = null, last = null, waiting = 0, run = 0, low = false, cut = false, sorry = false, deaf = 0, queue = Promise.resolve(), busy = Promise.resolve();
   const stay = (ms = 14000) => { if (!awake) send({ type: "awake", on: true }); awake = true; sleepAt = Math.max(now() + ms, 0); };
@@ -21,8 +21,8 @@ export function makeListener({ send, agent, makeCutter, hear, hearHindi, hearQui
   const duck = (on) => { if (low !== on) { low = on; send({ type: "duck", on }); } };
   const cutter = makeCutter?.(); // He stays closed until the words are surely for him.
   /** Two claps or a whistle: he wakes, or goes back to sleep. The sound itself is not a request, so it is not listened to. */
-  const signal = (on, what) => () => { if (!on() || teaching()) return; deaf = now() + 700; if (awake || speaking) { drop(); if (speaking) hushVoice(); if (agent.waiting || agent.thinking) agent.halt(); rest(); } else { why(what); greet(); } };
-  const gain = makeGain(), claps = makeClaps(signal(clapOn, "two claps")), whistle = makeWhistle(signal(whistleOn, "a whistle"));
+  const signal = (on, what, kind) => (sound, sure) => { if (!on() || teaching() || !(soundIs(sound, kind) ?? sure)) return; deaf = now() + 700; if (awake || speaking) { drop(); if (speaking) hushVoice(); if (agent.waiting || agent.thinking) agent.halt(); rest(); } else { why(what); greet(); } };
+  const gain = makeGain(), claps = makeClaps(signal(clapOn, "two claps", "clap")), whistle = makeWhistle(signal(whistleOn, "a whistle", "whistle"));
   const drop = () => { if (half) { clearTimeout(half.timer); half = null; } };
   const hush = () => { drop(); agent.halt(); };
 
@@ -57,17 +57,20 @@ export function makeListener({ send, agent, makeCutter, hear, hearHindi, hearQui
     const byName = !wasAwake && !over && named(samples); // His name was heard as a sound.
     if (byName && samples.length < 20000) { const q = await hearQuick(samples), other = lookalike(q); if (onlyName(q, !other) || onlyName(await hearHindi(samples), !other)) { why("his name"); return greet(); } if (other) return; } // Only his name. The words must agree, because "true" and "Drew" sound close.
     // The laptop listens first. A plain command, "hmm" or his own echo never needs the online ears, which are limited each day.
-    const first = wasAwake && samples.length < 16000 * 5 ? await hearQuick(samples) : null;
+    let first = wasAwake && samples.length < 16000 * 5 ? await hearQuick(samples) : null, hindi = false;
+    if (first === null && wasAwake && samples.length < 16000 * 5) { const h = await hearHindi(samples); if (h && (plain(h) || isStop(h) || (agent.waiting && (isYes(h) || isNo(h))))) { first = h; hindi = true; } }
     if (first && o.over && (isStop(first) || (!agent.waiting && isHmm(first)) || sounds(first, saying))) { if (isStop(first)) { hush(); stay(8000); } return; }
     const clear = first && !half && (plain(first) || isStop(first) || isSleep(first) || (agent.waiting && (isYes(first) || isNo(first))));
-    const out = clear ? { text: first, sure: true } : first === "" || (byName && wrongName.n > 2 && now() - wrongName.at < 18e5) ? null : wasAwake || byName ? await hearOnline(samples) : null; // Faint noise, and a TV that sounds like his name, stay with the laptop's own ears.
-    let { text, lang, sure = true } = out ? { text: out.text, lang: "", sure: out.sure } : await hear(samples);
+    const out = clear ? { text: first, sure: true } : first === "" || !wasAwake ? null : await hearOnline(samples); // Faint noise, and everything before he is called, stay with the laptop's own ears. The exact ones are limited each day.
+    let { text, lang, sure = true } = out ? { text: out.text, lang: hindi ? "hi" : "", sure: out.sure } : await hear(samples);
     if (!text && !out && !sure && wasAwake && !over && !sorry) { sorry = true; stay(); return aloud("Sorry, I didn't catch that. Say it again?", true); }
     if (!text || /^[\s([♪*]/.test(text) || phantom(text)) return;
     text = fix(text);
     if (moving() && !wasAwake && commands(text)?.[0].tool === "dance") return hush(); // "Stop dancing" needs no name.
     if (isStop(text)) { if (moving() && !wasAwake) return hush(); if (o.over || speaking || wasAwake) { hush(); stay(8000); } return; }
-    let w = wake(text) || (byName ? called(text) : null); if (byName) wrongName = w ? { n: 0, at: 0 } : { n: wrongName.n + 1, at: now() };
+    let again = null, w = wake(text) || (byName ? called(text) : null);
+    if (byName && !w && samples.length < 16000 * 8 && (wrongName.n < 2 || now() - wrongName.at > 18e5)) { const o2 = again = await hearOnline(samples), t = o2?.text && fix(o2.text), x = t && (wake(t) || called(t)); if (x) { w = x; text = t; sure = o2.sure; } } // He heard his name as a sound, but wrote something else. The exact ears may look twice in half an hour.
+    if (byName) wrongName = w ? { n: 0, at: 0 } : { n: wrongName.n + 1, at: now() };
     if (over) {
       // His own voice can reach the microphone, and "hmm" only means go on.
       if (sounds(text, saying) || (isHmm(text) && !agent.waiting)) return;
@@ -80,7 +83,7 @@ export function makeListener({ send, agent, makeCutter, hear, hearHindi, hearQui
       if (!w) return; // Not for him: the words are dropped here, never saved or sent.
       why(byName ? "his name in a sentence" : "his name in the words"); stay();
       if (!w.rest) return greet(lang === "hi" ? text : "");
-      const better = out || (await hearOnline(samples)); // He was called with a request: hear the request exactly.
+      const better = out || again || (await hearOnline(samples)); // He was called with a request: hear the request exactly.
       text = (better?.text && (wake(better.text)?.rest || better.text)) || w.rest; if (better?.text) { lang = ""; sure = better.sure; }
     } else if (w) { if (!w.rest) return greet(lang === "hi" ? text : ""); text = w.rest; }
     if (naming) { naming = false; const n = nameFrom(text); if (n === "") { stay(); return aloud("No problem. You can tell me any time.", true); } if (n) { stay(); return onName(n); } }

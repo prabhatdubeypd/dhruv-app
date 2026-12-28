@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { cpus } from "node:os";
 import { settings } from "./store.js";
 import { forHindiVoice } from "./hindi.js";
+import { commands } from "./intents.js";
 
 const require = createRequire(import.meta.url);
 const M = MODELS;
@@ -16,11 +17,14 @@ export const voiceReady = () => readdirSync(M).some((d) => d.startsWith("vits-pi
 
 const made = {}, NATURAL = "sherpa-onnx-supertonic-3-tts-int8-2026-05-11";
 const HINDI = "sherpa-onnx-omnilingual-asr-1600-languages-300M-ctc-int8-2025-11-12";
+/** AI4Bharat's Hindi ears are smaller and make less than half the mistakes. Older copies of him have the first ones until the new ones have come down. */
+const BEST = "hindi-ears.onnx", best = () => has(BEST) && has("hindi-ears.txt"), hindiHere = () => best() || has(HINDI);
 function ear(kind) {
+  if (kind === "hindi" && best()) kind = "best";
   return (made[kind] ??= (async () => {
     const { OfflineRecognizer } = require("sherpa-onnx-node"), base = { numThreads: threads, provider: "cpu", debug: 0 };
     const d = join(M, kind === "hindi" ? HINDI : `sherpa-onnx-whisper-${kind}`);
-    const modelConfig = kind === "hindi" ? { ...base, omnilingual: { model: join(d, "model.int8.onnx") }, tokens: join(d, "tokens.txt") }
+    const modelConfig = kind === "best" ? { ...base, nemoCtc: { model: join(M, BEST) }, tokens: join(M, "hindi-ears.txt") } : kind === "hindi" ? { ...base, omnilingual: { model: join(d, "model.int8.onnx") }, tokens: join(d, "tokens.txt") }
       : { ...base, whisper: { encoder: join(d, `${kind}-encoder.int8.onnx`), decoder: join(d, `${kind}-decoder.int8.onnx`), language: "", task: "transcribe", tailPaddings: 800 }, tokens: join(d, `${kind}-tokens.txt`) };
     return OfflineRecognizer.createAsync({ featConfig: { sampleRate: 16000, featureDim: 80 }, modelConfig });
   })());
@@ -46,14 +50,17 @@ export function twoTongues(t) {
 }
 /** The Hindi ears sometimes write the right sounds in a sister script. Those alphabets share one layout in Unicode, so each letter maps straight to Hindi. */
 export const toHindi = (t) => t.replace(/[\u0980-\u0D7F]/g, (c) => String.fromCharCode(0x0900 + (c.charCodeAt(0) & 0x7f))).replace(/(?<=[\u0900-\u097F])[a-z]+/g, (x) => x.replace(/a/g, "ा").replace(/[ei]/g, "ि").replace(/[ou]/g, "ो").replace(/n/g, "न").replace(/m/g, "म").replace(/[a-z]/g, ""));
+/** Small slips the Hindi ears make in English words. */
+const neat = (t) => t.replace(/\u094d{2,}/g, "\u094d").replace(/एप्प?(?![\u0900-\u097F])/g, "ऐप").replace(/व्हात्स/g, "व्हाट्स").replace(/य[ुू][तट](?:्य)?[ुू]ब[ेे]?(?![\u0900-\u097F])/g, "यूट्यूब").replace(/(^| )ताइमर/g, "$1टाइमर");
 let line = Promise.resolve();
 /** Words from sound. The quick ears hear everything first. Hindi goes to the Hindi ears; `careful` asks for the slow, exact ones. */
 export function hear(samples, careful = false) {
   const padded = new Float32Array(samples.length + 8000); padded.set(samples, 4800); // A little quiet around the words helps him catch the first and last one.
   const job = line.then(async () => {
-    const go = async (kind) => { const r = await ear(kind), s = r.createStream(); s.acceptWaveform({ samples: padded, sampleRate: 16000 }); const x = await r.decodeAsync(s); const w = String(x.text || "").trim(), two = twoTongues(w); return { text: two ?? "", sure: two !== null, lang: kind === "hindi" ? "hi" : String(x.lang || "").replace(/[<|>]/g, "") }; };
+    const go = async (kind) => { const r = await ear(kind), s = r.createStream(); s.acceptWaveform({ samples: padded, sampleRate: 16000 }); const x = await r.decodeAsync(s); const w = String(x.text || "").trim(), two = twoTongues(kind === "hindi" ? neat(w) : w); return { text: two ?? "", sure: two !== null, lang: kind === "hindi" ? "hi" : String(x.lang || "").replace(/[<|>]/g, "") }; };
     const x = await go(careful && has("sherpa-onnx-whisper-small") ? "small" : "base");
-    return x.lang === "en" || !has(HINDI) ? x : go("hindi");
+    if (!hindiHere()) return x; if (x.lang !== "en") return go("hindi");
+    if (!x.text || commands(x.text)) return x; const h = await go("hindi"); return commands(h.text) ? h : x; // Hinglish is often taken for English. The ears that hear a real request win.
   });
   line = job.catch(() => {});
   return job;
@@ -61,8 +68,19 @@ export function hear(samples, careful = false) {
 /** A quick listen for plain English commands. Null when it was not clearly English. */
 export const hearQuick = (samples) => { const p = new Float32Array(samples.length + 8000); p.set(samples, 4800); const job = line.then(async () => { const r = await ear("base"), s = r.createStream(); s.acceptWaveform({ samples: p, sampleRate: 16000 }); const x = await r.decodeAsync(s); return /en/.test(x.lang || "") ? String(x.text || "").trim() : null; }); line = job.catch(() => {}); return job; };
 /** The Hindi ears alone. Null when they are not here yet. */
-export const hearHindi = async (samples) => { if (!has(HINDI)) return null; const job = line.then(async () => { const p = new Float32Array(samples.length + 8000); p.set(samples, 4800); const r = await ear("hindi"), s = r.createStream(); s.acceptWaveform({ samples: p, sampleRate: 16000 }); return (twoTongues(String((await r.decodeAsync(s)).text || "")) || "").trim(); }); line = job.catch(() => {}); return job; };
-export const warmEars = async (all = true) => { await ear("base"); if (all && has(HINDI)) await ear("hindi"); if (all && has("sherpa-onnx-whisper-small")) await ear("small"); };
+export const hearHindi = async (samples) => { if (!hindiHere()) return null; const job = line.then(async () => { const p = new Float32Array(samples.length + 8000); p.set(samples, 4800); const r = await ear("hindi"), s = r.createStream(); s.acceptWaveform({ samples: p, sampleRate: 16000 }); return (twoTongues(neat(String((await r.decodeAsync(s)).text || ""))) || "").trim(); }); line = job.catch(() => {}); return job; };
+export const warmEars = async (all = true) => { await ear("base"); if (all && hindiHere()) await ear("hindi"); if (all && has("sherpa-onnx-whisper-small")) await ear("small"); };
+
+/* The sound checker knows five hundred everyday sounds. It decides whether a crack was hands and a tone was a whistle. */
+const GOOD = { clap: /^(?:Clapping|Hands|Finger snapping|Slap, smack|Whack, thwack|Sound effect|Plop|Applause)$/, whistle: /^(?:Whistling|Whistle)$/ };
+const BAD = { clap: /^(?:Speech|Music|Singing|Television|Typing|Computer keyboard|Typewriter|Mouse|Click|Clicking|Tick|Tick-tock|Clock|Tap|Knock|Door|Slam|Cupboard open or close|Drawer open or close|Drum|Snare drum|Dishes, pots, and pans)$/, whistle: /^(?:Speech|Singing|Music|Ringtone|Telephone bell ringing|Beep, bleep|Alarm|Smoke detector, smoke alarm|Bird|Chirp, tweet|Bell|Chime|Ding)$/ };
+/** Null when the checker is not here yet. */
+export function soundIs(samples, what) {
+  if (!has("sounds.onnx") || !has("sounds.csv")) return null;
+  const { AudioTagging } = require("sherpa-onnx-node"), t = (made.sounds ??= new AudioTagging({ model: { zipformer: { model: join(M, "sounds.onnx") }, numThreads: 2, provider: "cpu", debug: 0 }, labels: join(M, "sounds.csv"), topK: 12 }));
+  const s = t.createStream(); s.acceptWaveform({ samples, sampleRate: 16000 }); const r = t.compute(s, 12), top = (re) => r.filter((x) => re.test(x.name)).reduce((n, x) => n + x.prob, 0), good = top(GOOD[what]), bad = top(BAD[what]);
+  return what === "clap" ? good > 0.1 && good > bad * 1.3 : good > 0.3 && good > bad;
+}
 
 /* His name as a sound, so it works however the ears would spell it. */
 const SPOT = "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20", SOUNDS = ["D R UW1 V", "D R UH1 V", "D R UW0 V", "DH R UW1 V", "D R UW1 W", "D UW1 R UW1 V", "D AH0 R UW1 V", "D R UW1 F", "D R UW1 P", "D R OW1 V"];

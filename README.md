@@ -68,7 +68,7 @@ Without this, he opens Gmail with the email written and you press Send. To let h
 
 ### Talk naturally
 
-Take your time: he waits until you finish. Start talking while he speaks and he goes quiet and listens. A small "hmm" or "accha" lets him carry on. Two claps or a whistle wake him, and send him back to sleep. Both can be turned off in Settings, under Home.
+Take your time: he waits until you finish. Start talking while he speaks and he goes quiet and listens. A small "hmm" or "accha" lets him carry on. Two claps with a short quiet after them, or a whistle, wake him and send him back to sleep. Both can be turned off in Settings, under Home.
 
 ### Choose what he calls you, and his voice
 
@@ -161,6 +161,6 @@ npm run installer  # makes release/Dhruv-Setup.exe
 
 `app` is the background app and pop-up, `server` is Dhruv, `server/skills` is what he can do, `server/jobs.js` runs long jobs, `web` is what you see, `site` is his website, `brand` is his logo.
 
-Built on Whisper (MIT), Silero VAD (MIT), Omnilingual ASR (Apache 2.0), Supertonic 3 voice (OpenRAIL-M), Qwen 3.5 (Apache 2.0), sherpa-onnx (Apache 2.0), MediaPipe (Apache 2.0), three.js, React and Electron. The rules and notices are in [licences](licences/NOTICES.txt).
+Built on Whisper (MIT), Silero VAD (MIT), [IndicConformer Hindi](https://huggingface.co/ngiftsun/indicconformer-hi-int8-sherpa) by AI4Bharat (CC BY 4.0, made smaller), a sound checker by k2-fsa (Apache 2.0), Supertonic 3 voice (OpenRAIL-M), Qwen 3.5 (Apache 2.0), sherpa-onnx (Apache 2.0), MediaPipe (Apache 2.0), three.js, React and Electron. The rules and notices are in [licences](licences/NOTICES.txt).
 
 Dhruv's own code is open under the [GPL 3.0](LICENSE), because the speech package contains eSpeak NG, which uses it.

@@ -148,17 +148,20 @@ export async function translate(text, signal) {
 
 /* ---- exact ears. The same Groq key also turns speech into words. Used only after he hears his name, and only if the user chose it. ---- */
 const EARS = "https://api.groq.com/openai/v1/audio/transcriptions";
-export const earsOnline = () => { const s = settings(); return s.hearing === "online" && s.brain !== "local" && s.onlineUrl.startsWith("https://api.groq.com/") && hasSecret("onlineKey") && !overLimit(); };
+const groqEars = () => { const s = settings(); return s.hearing === "online" && s.onlineUrl.startsWith("https://api.groq.com/") && hasSecret("onlineKey"); };
+/** Gemini as second ears. Only with the person's own yes, because on the free plan Google may keep what it hears. */
+const geminiEars = () => settings().geminiEars && !!spareKey();
+export const earsOnline = () => settings().brain !== "local" && !overLimit() && (groqEars() || geminiEars());
 export const wav = (f) => { const b = Buffer.alloc(44 + f.length * 2); b.write("RIFF"); b.writeUInt32LE(b.length - 8, 4); b.write("WAVEfmt ", 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(16000, 24); b.writeUInt32LE(32000, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write("data", 36); b.writeUInt32LE(f.length * 2, 40); f.forEach((x, i) => b.writeInt16LE(Math.max(-1, Math.min(1, x)) * 32767, 44 + i * 2)); return b; };
 let earsRest = 0;
 /* Groq counts each hearing model on its own, so when one has used its free amount for the day the other takes over. */
 const rests = { "whisper-large-v3": 0, "whisper-large-v3-turbo": 0 }; let tired = false, told = "";
 /* What Groq says about a refusal: whether the whole day is used, or only this minute, and how long to wait. */
 export function refusal(text, after) { const m = String(text).match(/try again in (?:(\d+)h)?(?:(\d+)m(?!s))?(?:([\d.]+)s)?/i), s = m && (m[1] || m[2] || m[3]) ? (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0) : +after || 60, l = String(text).match(/Limit (\d+), Used (\d+)/i); return { day: /per day|per hour|RPD|ASD|ASH/i.test(text) || (!l && s > 120), secs: Math.ceil(s), all: l ? +l[1] : null, used: l ? +l[2] : null }; }
-const fewLeft = () => { const l = Object.keys(rests).map((m) => live.limits[m]).filter(Boolean); return l.length === 2 && l.reduce((n, x) => n + x.left, 0) < 40; };
+const fewLeft = () => { const l = Object.keys(rests).map((m) => live.limits[m]).filter(Boolean); return l.length === 2 && l.reduce((n, x) => n + x.left, 0) < 120; };
 const freeEar = () => Object.keys(rests).find((m) => rests[m] < Date.now());
 /** Said once a day, when the exact hearing has run out. */
-export function earsTired() { const d = new Date().toDateString(); if (!tired || told === d) return null; tired = false; told = d; const back = new Date(Math.min(...Object.values(rests))).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }); return `My exact hearing has used its free amount for now. I hear with the laptop until about ${back}, so I may mishear you more.`; }
+export function earsTired() { const d = new Date().toDateString(); if (!tired || told === d) return null; tired = false; told = d; if (geminiEars() && Date.now() >= geminiRest) return null; const back = new Date(Math.min(...Object.values(rests))).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }); return `My exact hearing has used its free amount for now. I hear with the laptop until about ${back}, so I may mishear you more.${spareKey() && !settings().geminiEars ? " Gemini can listen in between: turn it on in Settings, Smart brain." : ""}`; }
 /** Names he may hear, so they are written the way the user knows them. Sent only if the online AI may read private things. */
 const names = () => { if (!settings().onlineReadsPrivate) return ""; const n = all("SELECT name FROM contact ORDER BY id DESC LIMIT 14").map((c) => c.name.replace(/[^\p{L}\p{M} ]/gu, "").trim()).filter(Boolean); return n.length ? ` ${n.join(", ")}.` : ""; };
 /** One try at the words, with how sure it is. */
@@ -176,11 +179,24 @@ async function listen(file, seconds, language) {
   const odd = !!text && (/[^\u0000-\u024F\u0900-\u097F\u2000-\u206F₹]/.test(text) || (!language && !!j.language && !/^(?:english|hindi|en|hi)$/i.test(j.language)));
   return { text: noise ? "" : text, noise, odd, hi: /^h/i.test(j.language || ""), score: p - (loop ? 1 : 0) - (odd ? 2 : 0) };
 }
+let geminiRest = 0; const HEAR = "Write down exactly what is said. It is a short request to a voice assistant, in Hindi, English or both mixed. Write Hindi words in Devanagari, and English words and app names in English letters. Do not answer, translate or add anything.";
+async function listenGemini(file) {
+  if (!geminiEars() || Date.now() < geminiRest) return null;
+  try {
+    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-transcribe:generateContent", { method: "POST", signal: AbortSignal.timeout(6000), headers: { "content-type": "application/json", "x-goog-api-key": await getSecret(spareKey()) }, body: JSON.stringify({ contents: [{ parts: [{ text: `${HEAR} The assistant's name is ${settings().botName}.${names() && ` People: ${names()}`}` }, { inlineData: { mimeType: "audio/wav", data: file.toString("base64") } }] }], generationConfig: { temperature: 0, maxOutputTokens: 600 } }) });
+    if (!r.ok) { const x = r.status === 429 ? refusal(await r.text().catch(() => ""), r.headers.get("retry-after")) : null; geminiRest = Date.now() + (x ? Math.min(3600, Math.max(20, x.secs)) : 120) * 1000; return null; }
+    const text = ((await r.json()).candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("").trim();
+    return /[^\u0000-\u024F\u0900-\u097F\u2000-\u206F₹]/.test(text) ? null : { text, sure: true };
+  } catch { geminiRest = Date.now() + 20000; return null; }
+}
 /** What was said, and whether he is sure. Null when the laptop's own ears should do it. When the first try is shaky he listens again in the other language and keeps the better one. */
 export async function hearOnline(samples) {
-  if (!earsOnline() || Date.now() < earsRest) return null;
+  if (!earsOnline()) return null; const file = wav(samples); return (await hearGroq(file, samples)) || listenGemini(file);
+}
+async function hearGroq(file, samples) {
+  if (!groqEars() || Date.now() < earsRest) return null;
   try {
-    const file = wav(samples), sec = samples.length / 16000; let a = await listen(file, sec);
+    const sec = samples.length / 16000; let a = await listen(file, sec);
     if (!a) return null; if (a.noise) return { text: "", sure: true };
     if (!(fewLeft() && !a.odd) && (a.odd || a.score < -0.55)) { const b = await listen(file, sec, a.odd || !a.hi ? "hi" : "en").catch(() => null); if (b && !b.noise && b.text && b.score > a.score + (a.odd ? 0 : 0.08)) a = b; }
     return a.odd ? null : { text: a.text, sure: a.score > -1 };

@@ -37,3 +37,12 @@ test("the smart brain: quick settings, a second model when busy, and a clear wor
   assert.match((await think({ ...o, text: "tell me a joke" }).catch((e) => ({ say: e.message }))).say, /key isn't accepted/);
 });
 test("a full day and a busy minute are told apart", async () => { const { refusal } = await import("../server/brain.js"); assert.deepEqual(refusal("Rate limit reached for model `whisper-large-v3` on requests per day (RPD): Limit 100, Used 100, Requested 1. Please try again in 14m24s.", null), { day: true, secs: 864, all: 100, used: 100 }); assert.deepEqual(refusal("Rate limit reached on requests per minute (RPM): Limit 10, Used 10, Requested 1. Please try again in 5.5s.", "6"), { day: false, secs: 6, all: 10, used: 10 }); assert.equal(refusal("", "30").secs, 30); });
+test("Gemini listens only with a yes, only when Groq has run out, and never in laptop-only mode", async (t) => {
+  const { hearOnline, earsOnline } = await import("../server/brain.js"), keep = globalThis.fetch, calls = [], w = new Float32Array(1600);
+  t.after(async () => { globalThis.fetch = keep; await setSecret("onlineKey", ""); await setSecret("geminiKey", ""); store.setSetting("geminiEars", false); store.setSetting("onlineUrl", ""); store.setSetting("hearing", "laptop"); store.setSetting("brain", "auto"); });
+  globalThis.fetch = async (u) => { calls.push(String(u)); return /googleapis/.test(u) ? Response.json({ candidates: [{ content: { parts: [{ text: "मम्मी को WhatsApp पर कॉल करो।" }] } }] }) : new Response("{}", { status: 429, headers: { "retry-after": "900" } }); };
+  store.setSetting("brain", "auto"); store.setSetting("hearing", "online"); store.setSetting("onlineUrl", "https://api.groq.com/openai/v1"); await setSecret("onlineKey", "test-only"); await setSecret("geminiKey", "test-only");
+  assert.equal(await hearOnline(w), null); assert.ok(!calls.some((u) => /googleapis/.test(u)));
+  store.setSetting("geminiEars", true); assert.equal((await hearOnline(w)).text, "मम्मी को WhatsApp पर कॉल करो।"); assert.ok(!calls.some((u) => /test-only/.test(u))); // The key never goes in the address.
+  store.setSetting("brain", "local"); calls.length = 0; assert.equal(earsOnline(), false); assert.equal(await hearOnline(w), null); assert.equal(calls.length, 0);
+});

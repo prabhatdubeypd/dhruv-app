@@ -80,7 +80,7 @@ const RULES = [
   R("(?:cancel|stop)(?: the)? (?:shut ?down|restart)|(?:shut ?down|restart) (?:cancel|roko)" + DO, "cancel_power"),
   R("(?:shut ?down|turn off|switch off)(?: the| my)?(?: laptop| computer| pc)?|" + LAP + "(?: ko)? (?:band|shut ?down)" + DO, "power", () => ({ action: "shutdown" })),
   R("(?:restart|reboot)(?: the| my)?(?: laptop| computer| pc)?" + DO, "power", () => ({ action: "restart" })),
-  R("(?:put (?:the |my )?(?:laptop|computer) to sleep|sleep (?:the )?(?:laptop|computer))", "power", () => ({ action: "sleep" })),
+  R("(?:put (?:the |my )?(?:laptop|computer) to sleep|sleep (?:the )?(?:laptop|computer))|" + LAP + "(?: ko)? (?:sleep|sula)(?: mode)?(?: (?:me|mein|par|pe))?(?: dal| laga)?" + DO, "power", () => ({ action: "sleep" })),
   R("(?:turn|switch) (on|off)(?: the| my)? (wi ?fi|bluetooth)", "radio", (g) => ({ which: g(2), on: /on/i.test(g(1)) })),
   R("(?:turn |switch )?(wi ?fi|vai ?fai|bluetooth|blututh) (on|off|band|chalu)" + DO, "radio", (g, l) => ({ which: /b/i.test(l(1)) ? "bluetooth" : "wifi", on: /on|chalu/i.test(l(2)) })),
   R("(?:show (?:me )?(?:the )?desktop|minimi[sz]e (?:all|everything))", "show_desktop"),
@@ -177,11 +177,14 @@ const WAKE = new RegExp(`^${CALL}${NAME}(?: (?:wake up|utho|uth jao|jago|jag jao
 // Names that only sound close. They count when the rest is clearly for him.
 const CLOSE = "drew|groove|truth|drove|drift|true|truv|trov|through|throw|draw|tuv|dho|dhayo|dru|the h-?truv|the truv|d8-? ?trub|d ?h ?r ?[ou] ?v|d ?a ?tro[bv]|d-a-trov|d8 trub";
 const clean = (t) => t.normalize("NFC").replace(/[“”"!?,;:।؟،۔\u200b-\u200f]|\.(?=\s|$)|(?<=\p{L})['’](?=s\b)/gu, (m) => (/['’]/.test(m) ? "" : " ")).replace(/%/g, " percent").replace(/\s+/g, " ").trim();
+/** English words the way Hindi letters spell them, and app names however they were heard. */
+const BY_SOUND = { wtsp: "whatsapp", ytb: "youtube", sptf: "spotify" }, SPELT = { opan: "open", opana: "open", kail: "call", kol: "call", slip: "sleep", slipa: "sleep", sarch: "search", sarcha: "search", maisej: "message", mesej: "message", messej: "message", klos: "close", ple: "play", phon: "phone", fon: "phone", taimar: "timer", stop: "stop" };
+const spelt = (x, s) => (/[\u0900-\u097F]/.test(x) ? BY_SOUND[sound(x)] || SPELT[s] || s : s);
 /** Each word's sound, joined, with a way back to the person's own words. */
 function sounded(t) {
   const w = clean(t).split(" "), at = [];
   let s = "";
-  for (const x of w) { if (s) s += " "; const start = s.length; s += latin(x).toLowerCase().replace(/ /g, "").replace(/aa+/g, "a"); at.push([start, s.length]); }
+  for (const x of w) { if (s) s += " "; const start = s.length; s += spelt(x, latin(x).toLowerCase().replace(/ /g, "").replace(/aa+/g, "a")); at.push([start, s.length]); }
   return { s, raw: ([a, b]) => { const i = at.findIndex((r) => r[1] > a), j = at.findLastIndex((r) => r[0] < b); return w.slice(i, j + 1).join(" "); }, rest: (n) => { const i = at.findIndex((r) => r[0] >= n); return i < 0 ? "" : w.slice(i).join(" "); } };
 }
 /* A name the user chose. Its spelling may come back a little different, so close ones count. */
@@ -198,7 +201,12 @@ function ownWake(text) {
 /** How the ears spell his name when this person says it, learned in Settings. */
 let learned = [];
 const plain = (t) => sounded(t).s.replace(/[^a-z0-9]+/g, " ").trim();
-export const learn = (list) => { learned = list.map(String); };
+/** Is this a likely spelling of his name? Other words must never be learned as his name, or they would open him. The hard sounds have to agree. */
+const HARD = { t: "d", p: "b", v: "b", w: "b", f: "b", n: "m", k: "g", q: "g", c: "g", z: "j", s: "j" };
+const bones = (t) => plain(t).replace(/ph/g, "f").replace(/h/g, "").replace(/[aeiouy ]/g, "").replace(/./g, (c) => HARD[c] || c).replace(/(.)\1+/g, "$1");
+const EVERYDAY = /^(?:run|ran|rain|room|rome|drum|true|tru|drew|drop|from|form|warm|farm|do|the|main|mein|man|men|no|now|new|ram ram)$/;
+export function likeName(t) { const a = bones(t), b = bones(mineRe ? mine : "dhruv"), w = plain(t); if (EVERYDAY.test(w) && w !== plain(mineRe ? mine : "dhruv")) return false; return !!a && a[0] === b[0] && (a === b || (b.length > 2 && a.length > 1 && (b.startsWith(a) || lev(a, b) <= 1 && a.length >= b.length))); }
+export const learn = (list) => { learned = list.map(String).filter(likeName); };
 export const nameLike = (t) => { const s = plain(t).replace(/^(?:hey|hi|ok|okay|wake up|utho|uth) /, ""); return s && s.split(" ").length < 5 && s.length < 24 && !/^(?:hey|hi|ok|okay|yes|no|stop|thank you|you|the|a)$/.test(s) ? s : null; };
 export function wake(text) {
   const mine = plain(text).replace(/^(?:hey|hi|ok|okay|wake up|utho|uth|suno) /, ""), own = learned.find((n) => mine === n || mine.startsWith(`${n} `));
@@ -294,6 +302,7 @@ export const isSleep = (t) => /^(?:go ?to (?:sleep|slip|slee[pv]e?)|sleep|good ?
 const ANY = /^(?:(?:any|eni|eny|some|a|the|koi|koi bhi|kuch|kuchh|ek)\b ?)*(?:good |nice |random |achh?[ai] ?)*(?:songs?|music|gan[ae]|gane|something|sang|song)?$/;
 function player(text) {
   const x = S(text).replace(/[.]/g, ""), own = (g) => { const w = clean(text).split(" "), i = x.lastIndexOf(g), a = x.slice(0, i).split(" ").length - 1; return i < 0 ? g : w.slice(a, a + g.split(" ").length).join(" "); }, put = (g, where) => ({ tool: "play", args: { query: ANY.test(S(g)) ? "" : own(g.trim()), where: where || "" } });
+  const on = x.match(/^(youtube|spotify) (?:par|pe|per|pr|me|mein|se) (.+?)(?: (?:ka|ke|ki|wala))?(?: (?:gana|gane|gaana|gaane|song|songs))? (?:chalao|chala do|bajao|baja do|lagao|laga do|play karo|sunao|suna do)$/); if (on) return put(on[2], on[1]);
   let m = x.match(/^(?:open|opan|opn|launch|start) (?:up )?(youtube|yutyub|yutyoob|yutub|you tube|spotify|spotiphai|spotifai) (?:(?:and|end|en|an|n|aur|to|on|then|and then) )?(?:\S+ and )?(?:play|clay|place|pley|ple|plays?|chalao) (.+)$/); if (m) return put(m[2], /^s/.test(m[1]) ? "spotify" : "youtube");
   m = x.match(/^(youtube|yutyub|yutub|spotify|spotiphai)(?: ko)? (?:kholo|khol|open|chalu)(?: karo| kar do| do)? (?:aur|or|and) (.+?) (?:chalao|chala do|bajao|baja do|lagao|laga do|play karo|sunao)$/); if (m) return put(m[2].replace(/ (?:gana|gane|song)$/, ""), /^s/.test(m[1]) ? "spotify" : "youtube");
   m = x.match(/^(?:play|clay|place|pley) ((?:any|some|a|the)(?: \S+)? (?:song|songs|music)|music|songs?)(?: on (youtube|spotify))?$/); if (m) return put(m[1], m[2]);
@@ -313,11 +322,18 @@ function dancing(text) {
   const m = TAIL.exec(x); if (!m) return null; const words = clean(text).split(" "), head = words.slice(0, m[1].split(" ").length).join(" ").replace(/^(?:open|start) (?:and|then) /i, "");
   const first = commands(head) || commands(head.replace(/^\S+ (?:and|then) /i, "")); return first ? [...first.filter((c) => c.tool !== "dance"), go] : null;
 }
+/** "व्हाट्सऐप से मम्मी को कॉल करो": the app may be named anywhere in the sentence. */
+function onWhatsApp(text) {
+  const words = clean(text).split(" "), s = words.map((w) => sounded(w).s), i = s.indexOf("whatsapp"); if (i < 0 || !s.includes("ko") || !/^(?:par|pe|per|pr|se|me|mein)$/.test(s[i + 1] || "")) return null;
+  const that = s.findIndex((w) => /^(?:ki|that)$/.test(w)); if (that >= 0 && that < i) return null; // It is part of the message.
+  const r = rule([...words.slice(0, i), ...words.slice(i + 2)].join(" ")); return r && /^whatsapp_(?:call|send|open)$/.test(r.tool) ? r : null;
+}
 export function commands(text) {
   const d = dancing(text); if (d) return d;
   text = text.trim().replace(START, "");
   const full = rule(text); if (full && (full.tool === "routine_add" || WHOLE.test(full.tool))) return [full];
   const song = player(text); if (song) return [song];
+  const wa = onWhatsApp(text); if (wa) return [wa];
   if (mineRe) { const w = text.trim().split(/\s+/), r = w.length > 1 && near(norm(w.at(-1))) && rule(w.slice(0, -1).join(" ")); if (r && (w.length > 2 || r.tool === "small_talk")) return [r]; }
   const whole = /^(?:open|launch|start|find)\b/i.test(clean(text)) && rule(text);
   if (whole && /^whatsapp_(?:call|send|open)$/.test(whole.tool)) return [whole];
