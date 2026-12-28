@@ -2,6 +2,7 @@ import { ps } from "../ps.js";
 import { settings } from "../store.js";
 import { openApp } from "./laptop.js";
 
+const POPULAR = ["Arijit Singh best songs", "latest Bollywood songs", "Bollywood party songs", "Pritam hit songs", "AR Rahman hits", "Shreya Ghoshal best songs"];
 const SITES = { youtube: "https://www.youtube.com", gmail: "https://mail.google.com", github: "https://github.com", instagram: "https://www.instagram.com", facebook: "https://www.facebook.com", linkedin: "https://www.linkedin.com", x: "https://x.com", twitter: "https://x.com", netflix: "https://www.netflix.com", amazon: "https://www.amazon.in", flipkart: "https://www.flipkart.com", chatgpt: "https://chatgpt.com", claude: "https://claude.ai", gemini: "https://gemini.google.com", google: "https://www.google.com", maps: "https://maps.google.com", drive: "https://drive.google.com", calendar: "https://calendar.google.com", "whatsapp web": "https://web.whatsapp.com", figma: "https://www.figma.com", "pip lab": "https://lab.prabhatdubey.com" };
 export const siteFor = (n) => SITES[n.toLowerCase().trim()];
 export function safeUrl(u) {
@@ -37,9 +38,10 @@ export default [
   { name: "open_site", desc: "Open a website", params: { site: "site name or address" }, run: async ({ site }) => { await openUrl(SITES[site.toLowerCase().trim()] || (/\./.test(site) ? site.replace(/\s+/g, "") : `https://www.google.com/search?q=${encodeURIComponent(site)}`)); return { say: `Opening ${site}.` }; } },
   { name: "web_search", desc: "Search Google in the browser", params: { query: "what to search" }, run: async ({ query }) => { await openUrl(`https://www.google.com/search?q=${encodeURIComponent(query)}`); return { say: `Searching for ${query}.` }; } },
   { name: "play", desc: "Play a song or video", params: { query: "song or video", where: "youtube or spotify" }, run: async ({ query, where = "youtube" }) => {
+    const any = !query; if (any) query = POPULAR[Math.floor(Math.random() * POPULAR.length)];
     if (/spotify/i.test(where)) { if (!query) await openApp("Spotify"); else await ps("Start-Process ('spotify:search:' + $a.q)", { q: encodeURIComponent(query) }); return { say: query ? `Here is ${query} on Spotify. Press play.` : "Opening Spotify." }; }
     const h = await text(`https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`).catch(() => ""), id = h.match(/"videoId":"([\w-]{11})"/)?.[1];
-    await openUrl(id ? `https://www.youtube.com/watch?v=${id}` : `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`); return { say: id ? `Playing ${query}.` : `Here are videos of ${query}.` }; } },
+    await openUrl(id ? `https://www.youtube.com/watch?v=${id}` : `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`); return { say: id ? (any ? "Playing something popular." : `Playing ${query}.`) : `Here are videos of ${query}.` }; } },
   { name: "weather", desc: "Weather today", params: { city: "city, or empty for home" }, run: async ({ city }) => ({ say: await weather(city) }) },
   { name: "news", desc: "Top news, or news on a topic", params: { topic: "topic or empty" }, run: async ({ topic }) => { const n = await news(topic); return { say: n.length ? `Top stories. ${n.slice(0, 3).join(". ")}.` : "I found no news.", data: n, outside: true }; } },
   { name: "read_page", desc: "Read a web page so you can explain it", params: { url: "address" }, run: async ({ url }) => {

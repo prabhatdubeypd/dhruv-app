@@ -40,7 +40,15 @@ Without this, he opens Gmail with the email written and you press Send. To let h
 
 ### Talk naturally
 
-Take your time: he waits until you finish. Start talking while he speaks and he goes quiet and listens. A small "hmm" or "accha" lets him carry on. The two claps can be turned off in Settings, under Home.
+Take your time: he waits until you finish. Start talking while he speaks and he goes quiet and listens. A small "hmm" or "accha" lets him carry on. Two claps or a whistle wake him, and send him back to sleep. Both can be turned off in Settings, under Home.
+
+### Give him another name
+
+Say "I'll call you Jarvis", or open Settings, Home, and type any name. He wakes to that one from then on. Names with two or more sounds work best.
+
+### Teach him a routine
+
+Say "When I say movie time, open YouTube and volume 60". After that, "movie time" does both.
 
 ### Stop, mute or remove him
 
@@ -58,6 +66,7 @@ Say "stop" to quiet him. Right-click him near the clock to mute the microphone, 
 - **Laptop:** apps, windows, volume, brightness, screenshots, Wi-Fi, Bluetooth, lock, shut down
 - **People:** WhatsApp messages and calls to anyone in your WhatsApp, and email
 - **Files:** find, open, read, make, rename, move, recycle
+- **Handy:** windows side by side, units and money, focus timer, stopwatch, read or explain what you copied, repeat or copy his answer, disk space, what is slowing the laptop
 - **Every day:** reminders, timers, notes, to-do, calendar, weather, news, music, a greeting when the laptop starts
 - **Work:** open and run projects, Git status and push, hand a request to Claude, ChatGPT and others
 - **Screen:** read the window in front, click, type

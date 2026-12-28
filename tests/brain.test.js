@@ -30,6 +30,9 @@ test("the smart brain: quick settings, a second model when busy, and a clear wor
   // A shaky English guess is checked against Hindi, and the surer one wins.
   const tries = []; globalThis.fetch = async (u, q) => { const l = q.body.get("language"); tries.push(l); return Response.json(l === "hi" ? { text: "मम्मी को कॉल करो", language: "hindi", segments: [{ avg_logprob: -0.2, no_speech_prob: 0.01, compression_ratio: 1 }] } : { text: "Mummy go call caro", language: "english", segments: [{ avg_logprob: -0.9, no_speech_prob: 0.01, compression_ratio: 1 }] }); };
   assert.deepEqual(await hearOnline(new Float32Array(1600)), { text: "मम्मी को कॉल करो", sure: true }); assert.deepEqual(tries, [null, "hi"]);
+  // When one hearing model has used its free amount, the other takes over, and then he says so once.
+  const { earsTired } = await import("../server/brain.js"), used = []; let dead = ["whisper-large-v3"]; globalThis.fetch = async (u, q) => { const m = q.body.get("model"); used.push(m); return dead.includes(m) ? new Response("{}", { status: 429, headers: { "retry-after": "900" } }) : Response.json({ text: "Open Chrome.", language: "english", segments: [{ avg_logprob: -0.1, no_speech_prob: 0.01, compression_ratio: 1 }] }); };
+  assert.equal((await hearOnline(new Float32Array(1600))).text, "Open Chrome."); assert.deepEqual(used, ["whisper-large-v3", "whisper-large-v3-turbo"]); assert.equal(earsTired(), null); dead.push("whisper-large-v3-turbo"); assert.equal(await hearOnline(new Float32Array(1600)), null); assert.match(earsTired(), /free limit/); assert.equal(earsTired(), null);
   globalThis.fetch = async () => new Response("{}", { status: 401 }); store.setSetting("brain", "auto");
   assert.match((await think({ ...o, text: "tell me a joke" }).catch((e) => ({ say: e.message }))).say, /key isn't accepted/);
 });

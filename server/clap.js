@@ -26,3 +26,19 @@ export function makeClaps(onTwo) {
   };
   return { push(f) { const a = new Float32Array(left.length + f.length); a.set(left); a.set(f, left.length); let i = 0; for (; i + FRAME <= a.length; i += FRAME) frame(a.subarray(i, i + FRAME)); left = a.slice(i); } };
 }
+
+/* A whistle is one clean, high tone, held for a moment, with quiet before and after. Voices and music are many tones at once. */
+const W = 320; // 20 ms
+export function makeWhistle(onWhistle) {
+  let left = new Float32Array(0), quiet = 0, run = 0, gap = 0, dirty = 0, last = 0, floor = 0.002;
+  const frame = (x) => {
+    let e = 0, a = 0, b = 0; for (let i = 2; i < x.length; i++) { e += x[i] * x[i]; a += (x[i] + x[i - 2]) * x[i - 1]; b += x[i - 1] * x[i - 1]; }
+    const rms = Math.sqrt(e / x.length), c = b ? a / b : 0; let r = 0; for (let i = 2; i < x.length; i++) r += (x[i] + x[i - 2] - c * x[i - 1]) ** 2;
+    const hz = Math.abs(c) < 2 ? (Math.acos(c / 2) * 16000) / (2 * Math.PI) : 0, loud = rms > Math.max(0.008, floor * 4), tone = loud && hz > 750 && hz < 4000 && r / (e || 1) < 0.06 && (!run || Math.abs(hz - last) < 350);
+    if (tone) { if (!run && quiet < 6) { quiet = 0; return; } run++; gap = 0; last = hz; }
+    else if (run) { gap++; if (loud) dirty++; if (gap >= 10) { if (run >= 14 && run <= 90 && dirty <= 5) onWhistle(); run = gap = dirty = 0; quiet = loud ? 0 : 10; } }
+    else quiet = loud ? 0 : quiet + 1;
+    if (!run) floor += (rms - floor) * (rms < floor ? 0.1 : 0.005);
+  };
+  return { push(f) { const a = new Float32Array(left.length + f.length); a.set(left); a.set(f, left.length); let i = 0; for (; i + W <= a.length; i += W) frame(a.subarray(i, i + W)); left = a.slice(i); } };
+}

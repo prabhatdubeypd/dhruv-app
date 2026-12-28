@@ -29,7 +29,7 @@ let joke = Math.floor(Math.random() * JOKES.length);
 export const callsYou = () => all("SELECT text FROM fact WHERE text LIKE 'My name is %' ORDER BY id DESC LIMIT 1")[0]?.text.slice(11) || "";
 const TALKS = {
   me: () => (callsYou() ? `You are ${callsYou()}.` : "You haven't told me your name yet. Say my name is, and then your name."),
-  you: () => "I'm Dhruv, your assistant on this laptop.", maker: () => "Prabhat Creatives made me.",
+  you: () => `I'm ${settings().botName}, your assistant on this laptop.`, maker: () => "Prabhat Creatives made me.",
   can: () => "I can open apps, message and call on WhatsApp, play music, set reminders, find files and look after this laptop. Just ask.",
   hello: () => "Hello. What can I do for you?", how: () => "All good here. What can I do for you?", thanks: () => "Any time.", night: () => "Good night. Sleep well.",
   joke: () => JOKES[joke++ % JOKES.length],

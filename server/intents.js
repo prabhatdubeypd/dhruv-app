@@ -1,4 +1,4 @@
-import { latin, score } from "./match.js";
+import { latin, score, lev, sound, norm } from "./match.js";
 
 /* Everyday commands, understood without any AI. English, Hindi and Hinglish.
    Hindi is matched by its sound in English letters, then the person's own words are put back. */
@@ -10,8 +10,33 @@ const R = (s, tool, args = () => ({})) => [new RegExp(`^(?:${s.replace(/aa/g, "a
 /** "5 मिनट" as his clock reads it: "5 minutes". */
 const span = (t) => t.replace(/\bmin[aiu]?t(?:e|on)?\b/g, "minutes").replace(/\bghant[ae]\b/g, "hours").replace(/\bsekand\b/g, "seconds");
 const HAI = "(?: hai| hain)?", TELL = "(?: batao| bata do| sunao| suna do)?", TALK = (s, about) => R(s, "small_talk", () => ({ about }));
+const SAY_ME = "(?:tumhen?|tumko|tujhe|apko|aapko)";
 const LAP = "(?:laptop|la[iy]?patop|computer|kampyutar)";
 const RULES = [
+  R(`(?:from now on )?(?:i(?:'ll| will| want to| would like to|'d like to)|can i|let me) (?:call|name) you (.+?)(?: from now on)?|(?:change|set) your name to (.+)|(?:your (?:new )?name is(?: now)?|call yourself|rename yourself(?: to)?|you are now) (?!what\\b)(.+)|main? ${SAY_ME} (.+?) (?:bulaunga|bulaungi|bulaoonga|kahunga|kahungi|bolunga|bolungi)|(?:tumhara|apka|aapka|tera) (?:naya )?na+m (?:ab se |ab |aj se )?(?!kya\\b)(.+?) (?:hai|hoga|rahega|rakh(?:ta|ti)? ?(?:do|raha|rahi|hun|hoon|dete hain)?.*)`, "rename_me", (g) => ({ name: g(1) || g(2) || g(3) || g(4) || g(5) })),
+  R("(?:please |from now on |you can |just )*call me (?!when|later|back|if|at\\b|in\\b|on\\b|a\\b|an\\b|tomorrow|now)([\\w]+(?: [\\w]+)?)", "my_name", (g) => ({ name: g(1) })),
+  R("(?:when|whenever|if) i say (.+?),? (?:then |you should |you |please )*((?:open|close|play|set|turn|start|mute|unmute|take|show|tell|read|put|volume|brightness|lock|pause|focus|remind|minimi[sz]e|maximi[sz]e|check|good|whats|what|how) ?.*)|(?:jab )?main? (.+?) (?:bolun|bolu|kahun|kahu) (?:to|tab) (.+)", "routine_add", (g) => ({ name: g(1) || g(3), steps: g(2) || g(4) })),
+  R("(?:make|create|add)(?: a| new)* routine (?:called |named )?(.+?) (?:to|that|which|with) (.+)", "routine_add", (g) => ({ name: g(1), steps: g(2) })),
+  R("(?:whats|what are|list|show|tell me)(?: me)?(?: my| the| your)* routines|(?:mere )?routines? (?:batao|dikhao)", "routines"),
+  R("(?:delete|remove|forget)(?: the| my)? (?:routine (.+)|(.+?) routine)", "routine_remove", (g) => ({ name: g(1) || g(2) })),
+  R("(?:please )?(?:repeat(?: that| it| again)?|say (?:that|it) again|come again|what did you (?:just )?say|(?:phir|fir) ?se (?:bolo|batao|kaho|bolna)|dobara (?:bolo|batao)|kya (?:bola|kaha)(?: tumne| apne)?)", "say_again"),
+  R("copy (?:that|your answer|the answer|this answer|what you said)|(?:ye|yeh|isko|ise) copy (?:karo|kar do|kardo)", "copy_answer"),
+  R("(?:read|tell me|whats|what is)(?: me)? (?:what (?:i|ive|i've|i have) copied|(?:in |on )?(?:my |the )?(?:clipboard|copied text))|what did i copy|(?:jo )?copy (?:kiya|kia)(?: hai)?(?: wo| vo| use)? (?:padho|sunao|batao)", "read_copied", () => ({ how: "aloud" })),
+  R("(?:explain|summari[sz]e|translate|fix|answer)(?: me)? (?:what (?:i|ive|i've|i have) copied|(?:my |the )?(?:clipboard|copied text))(?: .*)?", "read_copied", () => ({ how: "explain" })),
+  R("(?:put|move|snap|keep|send)(?: the| my)? (.+?)(?: window)? (?:on|to|in|at)(?: the| my)? (left|right)(?: side| half)?(?: of (?:the |my )?screen)?|(.+?) (?:ko )?(left|right|baye|bayen|daye|dayen)(?: side| taraf)?(?: me| mein| par| pe)? (?:karo|kar do|rakho|lagao|le jao)", "place_window", (g, l) => ({ name: g(1) || g(3), where: l(2) || l(4) })),
+  R("(?:maximi[sz]e|make)(?: the| my)? (.+?)(?: window)?(?: full ?screen| bigger)|maximi[sz]e(?: the| my)? (.+)|(.+?) (?:ko )?(?:full ?screen|bada) (?:karo|kar do)", "place_window", (g) => ({ name: g(1) || g(2) || g(3), where: "full" })),
+  R("minimi[sz]e(?: the| my)? (?!all\\b|everything\\b)(.+)|(.+?) (?:ko )?(?:minimi[sz]e|chhota) (?:karo|kar do)", "place_window", (g) => ({ name: g(1) || g(2), where: "minimise" })),
+  R("(?:convert |how much is |whats |what is )?(\\d[\\d ]*(?:\\.\\d+)?) ?([a-z]+(?: dollars?| pounds| sterling)?) (?:in|to|into|equals how many|me|mein|men) ([a-z]+(?: dollars?| pounds| sterling)?)(?: (?:kitna|kitne|kitni)(?: hota| hote| hoti| hua)?(?: hai| hain)?)?", "convert", (g, l) => ({ amount: l(1).trim(), from: l(2), to: l(3) })),
+  R("(?:how many) ([a-z]+) (?:are |is )?(?:in|for) (\\d[\\d ]*(?:\\.\\d+)?) ?([a-z]+)", "convert", (g, l) => ({ amount: l(2).trim(), from: l(3), to: l(1) })),
+  R("(?:start |begin )?(?:a |my )?(?:focus|pomodoro)(?: mode| time| session| timer)?(?: (?:for )?(\\d+ (?:minutes?|hours?|min)))?|help me focus(?: for (\\d+ (?:minutes?|hours?|min)))?", "focus", (g) => ({ length: g(1) || g(2) || "" })),
+  R("(start|begin|stop|end|check|read)(?: the| my| a)? stop ?watch|stop ?watch (start|stop|chalu|band|shuru)" + DO + "|(?:how long|whats|what is)(?: has it been| on(?: the)? stop ?watch| the stop ?watch(?: say)?)", "stopwatch", (g, l) => ({ action: /start|begin|chalu|shuru/.test(l(1) || l(2) || "") ? "start" : /stop|end|band/.test(l(1) || l(2) || "") ? "stop" : "check" })),
+  R("(?:flip|toss)(?: a| the)? coin|(?:sikka|coin) (?:uchhalo|uchalo|flip karo|toss karo)|toss karo", "chance", () => ({ what: "coin" })),
+  R("(?:roll|throw)(?: a| the)? (?:dice|die)|(?:pasa|dice) (?:pheko|fenko|phenko)", "chance", () => ({ what: "dice" })),
+  R("(?:pick|choose|give me|tell me)(?: a| any| random)* number (?:between|from) (\\d+) (?:to|and) (\\d+)", "chance", (g) => ({ what: `${g(1)} to ${g(2)}` })),
+  R("(?:choose|pick|decide)(?: one| between| for me)* (.+? (?:or|ya) .+)", "chance", (g) => ({ what: g(1) })),
+  R("(?:how much |whats the |what is the )?(?:free |disk |my )*(?:storage|disk space|space)(?: is| do i have)?(?: left| free)?(?: on (?:my |the )?(?:laptop|computer|disk))?|(?:storage|space|jagah) kitn[iae] (?:bachi|bacha|khali|baki)(?: hai)?", "storage"),
+  R(`(?:why is (?:my |the )?${LAP} (?:so )?slow|whats (?:slowing|making) (?:my |the )?${LAP}(?: down| slow)?|which app(?:s)? (?:is|are) using (?:the )?(?:most )?memory|${LAP} (?:slow|dhima) kyo?n?u? (?:hai|chal raha hai|ho gaya))`, "whats_slow"),
+  R("(?:is (?:the |my )?(?:internet|wifi|net) (?:working|ok|on|slow|down)|am i online|check (?:the |my )?(?:internet|net|connection)|(?:internet|net) (?:chal raha|chal rahi|kaam kar raha)(?: hai)?(?: kya)?)", "internet_check"),
   /* Everyday talk that must work at once, with no key and no internet. */
   TALK(`(?:whats|what is|tell me|say|do you know) my name|who am i|mer[ae] na+m kya${HAI}|main? kaun (?:hun|hu|hoon)`, "me"),
   TALK(`(?:whats|what is) your name|who are you|(?:tumhara|apka|aapka|tera) na+m kya${HAI}|(?:tum|aap|ap|tu) kaun (?:ho|hain|hai)`, "you"),
@@ -155,6 +180,16 @@ function sounded(t) {
   for (const x of w) { if (s) s += " "; const start = s.length; s += latin(x).toLowerCase().replace(/ /g, "").replace(/aa+/g, "a"); at.push([start, s.length]); }
   return { s, raw: ([a, b]) => { const i = at.findIndex((r) => r[1] > a), j = at.findLastIndex((r) => r[0] < b); return w.slice(i, j + 1).join(" "); }, rest: (n) => { const i = at.findIndex((r) => r[0] >= n); return i < 0 ? "" : w.slice(i).join(" "); } };
 }
+/* A name the user chose. Its spelling may come back a little different, so close ones count. */
+let mine = "", mineRe = null;
+export const nameIs = (n) => { mine = n === "Dhruv" ? "" : norm(n); mineRe = mine && new RegExp(`(^| )${mine}(?= |$)`, "g"); };
+const near = (a) => { const b = mine.replace(/ /g, ""); if (a === b) return true; if (a[0] !== b[0] && !(b.length > 5)) return false; const n = 1 - lev(a, b) / Math.max(a.length, b.length), s = sound(a); return (b.length > 4 && n >= 0.75) || (s.length > 2 && s === sound(b) && n >= 0.5); };
+function ownWake(text) {
+  const x = sounded(text), lead = x.s.match(new RegExp(`^${CALL}`))[0].length, w = x.s.slice(lead).split(" "), n = mine.split(" ").length, words = clean(text).split(" ");
+  for (const k of [n, n + 1, n - 1]) if (k > 0 && w.length >= k && near(norm(w.slice(0, k).join("")))) { const skip = words.length - w.length + k; return { rest: words.slice(skip).join(" ").replace(/^(?:wake up|utho|suno)$/i, "") }; }
+  for (const k of [n, n + 1]) if (w.length > k && near(norm(w.slice(-k).join("")))) { const r = words.slice(0, -k).join(" "); if (/^(?:wake up|wakeup|utho|uth|jago|uth jao|hey|hi|ok|okay|hello)$/.test(x.s.split(" ").slice(0, -k).join(" "))) return { rest: "" }; if (rule(r)) return { rest: r }; }
+  return null;
+}
 /** Is this for Dhruv? Gives back the words after his name. */
 /** How the ears spell his name when this person says it, learned in Settings. */
 let learned = [];
@@ -164,6 +199,7 @@ export const nameLike = (t) => { const s = plain(t).replace(/^(?:hey|hi|ok|okay|
 export function wake(text) {
   const mine = plain(text).replace(/^(?:hey|hi|ok|okay|wake up|utho|uth|suno) /, ""), own = learned.find((n) => mine === n || mine.startsWith(`${n} `));
   if (own) { const r = afterName(text); if (r || mine === own) return { rest: r }; const w = clean(text).split(" "); if (own.length > 4) return { rest: w.slice(-mine.slice(own.length + 1).split(" ").length).join(" ") }; }
+  if (mineRe) return ownWake(text);
   const x = sounded(text), m = x.s.match(WAKE);
   if (m) return { rest: x.rest(m[0].length) };
   // Hindi ears run his name into the words around it: "ओठधरो", "सुनोधरो आवाज़ कम करो", "धो यूट्यूब खोलो".
@@ -179,13 +215,14 @@ export function wake(text) {
 /** The request that follows a misheard name: the longest ending that is a command. */
 export function afterName(text) { const w = clean(text).split(" "); for (let i = 1; i < Math.min(w.length, 7); i++) { const r = w.slice(i).join(" "), c = commands(r); if (c && c.some((x) => x.tool !== "small_talk" && x.tool !== "sum")) return r; } return ""; }
 /** English ears turn "ध्रुव" into words like "Draw a" or "Drift". Worth hearing once more as Hindi. */
-export const maybeHindi = (text) => /^\W*(?:hey |he |ok |the |a )?(?:d|dh|t|th)r[a-z]*\b/i.test(text.trim());
+export const maybeHindi = (text) => mineRe ? sound(text.trim().split(/\s+/)[0] || "")[0] === sound(mine)[0] : /^\W*(?:hey |he |ok |the |a )?(?:d|dh|t|th)r[a-z]*\b/i.test(text.trim());
 /** His name was heard as a sound at the start. The words only have to agree that it wasn't ordinary talk, like "she drew a picture". */
 export function called(text) {
   const x = sounded(text).s, n = x.split(" ").length, r = afterName(text);
   if (r) return { rest: r };
   if (/^(?:i|he|she|we|they|you|it|this|that|my|our|do|did|can|tell|who|main|mein|vo|wo|ye|yeh|ham|hum|tum|aap)\b/.test(x)) return null;
   if (n <= 4) return { rest: "" };
+  if (mineRe) return ownWake(text);
   return new RegExp(`^${CALL}(?:${NAME}|${CLOSE})(?: |$)`).test(x) ? { rest: clean(text).split(" ").slice(1).join(" ") } : null;
 }
 /** What the person really wrote, with its commas, question marks and signs, for words that go to someone else. */
@@ -205,7 +242,7 @@ export function rule(text) {
   }
   return null;
 }
-const S = (t) => sounded(t).s;
+const S = (t) => (mineRe ? sounded(t).s.replace(mineRe, "$1dhruv") : sounded(t).s);
 /** "Open WhatsApp and": the person only paused. The rest is still coming. */
 export const unfinished = (t) => /\S\s+(?:and|and then|then|aur|phir|और|और फिर|फिर)[\s.,…-]*$/iu.test(t);
 /** The sentence stops on a word that needs another one: "call", "because", "मुझे". */
@@ -237,9 +274,24 @@ export function picked(text, names) {
 export const isYes = (t) => /^(?:(?:yes|yeah|yep|yup|sure|ok|okay|han|ha|ji|ji han|theek hai|thik hai|do it|go ahead|send it|send|confirm|kar do|karo|bhej do|bhejo|please|dhruv)(?: |$))+$/.test(S(t));
 export const isNo = (t) => /^(?:no|nope|nahi|nahin|nah|na|mat|cancel|dont|don't|stop|ruko|rehne do|leave it|never mind|nevermind)(?: .*)?$/.test(S(t));
 export const isStop = (t) => /^(?:(?:dhruv|hey|please|ok) )*(?:stop(?: it| talking)?|quiet|be quiet|shut up|chup(?: ho jao| raho)?|ruko|ruk jao|bas|enough)(?: dhruv)?$/.test(S(t));
-export const isSleep = (t) => /^(?:go to sleep|sleep|good ?night|so jao|so ja|thats all|that is all|bye|bye bye|goodbye|shubh ratri|shubhratri|(?:now )?(?:you can )?(?:go to )?sleep(?: now)?)(?: now)?(?: dhruv)?$/.test(S(t));
+export const isSleep = (t) => /^(?:go ?to (?:sleep|slip|slee[pv]e?)|sleep|good ?night|so jao|so ja|thats all|that is all|bye|bye bye|goodbye|shubh ratri|shubhratri|(?:now )?(?:you can )?(?:go to )?sleep(?: now)?)(?: now)?(?: dhruv| dh?a?r[a-z]{1,4})?$/.test(S(t).replace(/-/g, " ").replace(/^go tu /, "go to "));
 /** "open chrome and turn the volume down" is two commands, if both halves make sense. */
+/* Whole songs and players: "open YouTube and play any song" is one wish, and "play" is often misheard as "clay" or "place". */
+const ANY = /^(?:(?:any|eni|eny|some|a|the|koi|koi bhi|kuch|kuchh|ek)\b ?)*(?:good |nice |random |achh?[ai] ?)*(?:songs?|music|gan[ae]|gane|something|sang|song)?$/;
+function player(text) {
+  const x = S(text).replace(/[.]/g, ""), own = (g) => { const w = clean(text).split(" "), i = x.lastIndexOf(g), a = x.slice(0, i).split(" ").length - 1; return i < 0 ? g : w.slice(a, a + g.split(" ").length).join(" "); }, put = (g, where) => ({ tool: "play", args: { query: ANY.test(S(g)) ? "" : own(g.trim()), where: where || "youtube" } });
+  let m = x.match(/^(?:open|opan|opn|launch|start) (?:up )?(youtube|yutyub|yutyoob|yutub|you tube|spotify|spotiphai|spotifai) (?:(?:and|end|en|an|n|aur|to|on|then|and then) )?(?:\S+ and )?(?:play|clay|place|pley|ple|plays?|chalao) (.+)$/); if (m) return put(m[2], /^s/.test(m[1]) ? "spotify" : "youtube");
+  m = x.match(/^(youtube|yutyub|yutub|spotify|spotiphai)(?: ko)? (?:kholo|khol|open|chalu)(?: karo| kar do| do)? (?:aur|or|and) (.+?) (?:chalao|chala do|bajao|baja do|lagao|laga do|play karo|sunao)$/); if (m) return put(m[2].replace(/ (?:gana|gane|song)$/, ""), /^s/.test(m[1]) ? "spotify" : "youtube");
+  m = x.match(/^(?:play|clay|place|pley) ((?:any|some|a|the)(?: \S+)? (?:song|songs|music)|music|songs?)(?: on (youtube|spotify))?$/); if (m) return put(m[1], m[2]);
+  m = x.match(/^((?:koi(?: bhi)?|kuchh?|ek)(?: achh?a)?(?: sa)?)? ?(?:gana|gane|song|music) (?:chalao|chala do|bajao|baja do|lagao|laga do|sunao|suna do)$/); if (m) return put("");
+  return null;
+}
+/** A command the laptop's own ears can be trusted with: no names in it that could be misheard. */
+export const plainCommand = (t) => { const c = commands(t); return !!c && c.every((x) => /^(?:media|set_volume|get_volume|mute|time|battery|screenshot|set_brightness|small_talk|show_desktop|list_windows|lock_laptop|subtitles|say_again|copy_answer|read_copied|storage|whats_slow|internet_check|routines|reminders|notes|todos|calendar|morning)$/.test(x.tool) || (x.tool === "OPEN" && /^(?:youtube|gmail|google|whatsapp|chrome|google chrome|spotify|instagram|notepad|calculator|settings|netflix|brave|github|chatgpt)$/i.test(x.args.name)) || (x.tool === "play" && !x.args.query)); };
 export function commands(text) {
+  const full = rule(text); if (full?.tool === "routine_add") return [full];
+  const song = player(text); if (song) return [song];
+  if (mineRe) { const w = text.trim().split(/\s+/), r = w.length > 1 && near(norm(w.at(-1))) && rule(w.slice(0, -1).join(" ")); if (r && (w.length > 2 || r.tool === "small_talk")) return [r]; }
   const whole = /^(?:open|launch|start|find)\b/i.test(clean(text)) && rule(text);
   if (whole && /^whatsapp_(?:call|send|open)$/.test(whole.tool)) return [whole];
   const parts = clean(text).split(/ (?:and then|and|then|aur phir|aur|phir|और फिर|और|फिर) /i);

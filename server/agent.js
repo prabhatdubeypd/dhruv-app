@@ -4,13 +4,14 @@ import { addTalk, recentTalk, recall, log, settings } from "./store.js";
 import { think, honest, translate } from "./brain.js";
 import { runJob, LOOK } from "./jobs.js";
 import { langOf, inHindi } from "./hindi.js";
+import { last, routine as findRoutine } from "./skills/extra.js";
 
 /** One Dhruv. `send` tells the screen what is happening. */
 export function makeAgent(send) {
   /** Hands over each sentence as soon as the laptop AI finishes it, so he starts talking early. */
   const aloud = (mine) => { let buf = "", any = false; return { onText: (t) => { if (mine !== turn) return; buf += t; let m; while ((m = buf.match(/^([\s\S]{12,}?[.!?।])\s+/))) { buf = buf.slice(m[0].length); const t = honest(m[1]); if (t) { any = true; send({ type: "part", text: t }); } } }, end: () => { const t = honest(buf); if (any && t) send({ type: "part", text: t }); return any; } }; };
   let lang = "en", pending = null, choice = null, stop = new AbortController(), turn = 0, thinking = 0;
-  const say = (text, more = {}) => { addTalk("dhruv", text); send({ type: "say", text, ...more }); return text; };
+  const say = (text, more = {}) => { addTalk("dhruv", text); last.text = text; send({ type: "say", text, ...more }); return text; };
   /** One of his own lines, said in the language he was spoken to. Private words are never sent out for translation. */
   async function tell(text, more = {}, priv = false) {
     if (lang === "hi") { const h = inHindi(text); text = h.whole || priv ? h.text : (await translate(text, stop.signal)) || h.text; }
@@ -94,7 +95,7 @@ export function makeAgent(send) {
         const recent = recentTalk(8), memory = recall(text);
         addTalk("you", text);
         send({ type: "state", state: "thinking" });
-        const routine = Object.entries(settings().routines).find(([k]) => k.toLowerCase() === text.toLowerCase().replace(/[.!]$/, "").replace(/^(start|begin) /, ""));
+        const routine = findRoutine(text);
         const cmd = routine ? routine[1].map(rule).filter(Boolean) : commands(text);
         if (cmd) return await steps(cmd, text);
         const live = aloud(mine);

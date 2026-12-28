@@ -34,13 +34,14 @@ export default function App() {
   }
   /* His words stay off the screen unless the user asked for subtitles, or typed instead of speaking. */
   const subs = !!info?.settings.subtitles || (full && g.typed);
-  const status = !g.on ? "Offline" : g.speaking ? "Speaking" : g.mode === "thinking" ? "Thinking" : g.awake ? "Listening" : g.mic ? "Say “Dhruv”" : "Microphone is off";
+  const bot = info?.settings.botName || "Dhruv";
+  const status = !g.on ? "Offline" : g.speaking ? "Speaking" : g.mode === "thinking" ? "Thinking" : g.awake ? "Listening" : g.mic ? `Say “${bot}”` : "Microphone is off";
   return (
     <main className={`app${g.awake ? " awake" : ""}${full ? "" : " pop"}${shown ? "" : " away"}${g.mode === "thinking" ? " thinking" : ""}${tab && !hello ? " open" : ""}${hello && full ? " hi" : ""}`}>
       <div className="stage" ref={stage}><canvas ref={canvas} aria-label="Dhruv: an orb of light" role="img" /></div>
       {no3d && <p className="flat">This browser can't show 3D, but Dhruv still works.</p>}
       <header>
-        <h1>Dhruv</h1>
+        <h1>{bot}</h1>
         <ul className="lights" aria-label="What is on">{[["Mic", g.mic], ["Screen", g.lights.screen]].map(([n, on]) => <li key={n} className={on ? "on" : ""}>{n} {on ? "on" : "off"}</li>)}</ul>
         <div className="tools">{"documentPictureInPicture" in window && !shell && !no3d && !mini && <button type="button" onClick={() => float().catch(() => {})}>Mini</button>}<button type="button" onClick={() => { setTab(tab ? null : "help"); if (!tab) g.send({ type: "lists" }); }}>{tab ? "Close" : "Notebook"}</button>{shell && <button type="button" onClick={() => { setTab(null); shell.close(); }}>Hide</button>}</div>
       </header>

@@ -8,13 +8,14 @@ import { WebSocketServer } from "ws";
 import { DATA, all, run, settings, setSetting, spent } from "./store.js";
 import { setSecret, secretList } from "./secrets.js";
 import { makeAgent } from "./agent.js";
-import { learn, nameLike } from "./intents.js";
+import { learn, nameLike, plainCommand } from "./intents.js";
 import { makeListener } from "./listen.js";
 import { SKILLS } from "./skills/index.js";
+import { rename } from "./name.js";
 import { langOf, inHindi } from "./hindi.js";
 import { due, greeting, callsYou } from "./skills/daily.js";
-import { hear, hearHindi, named, speak, pieces, makeCutter, earsReady, voiceReady, warmEars, warmVoice } from "./speech.js";
-import { localReady, onlineReady, warm, hearOnline, earsOnline } from "./brain.js";
+import { hear, hearHindi, hearQuick, named, speak, pieces, makeCutter, earsReady, voiceReady, warmEars, warmVoice } from "./speech.js";
+import { localReady, onlineReady, warm, hearOnline, earsOnline, earsTired } from "./brain.js";
 import { psStop } from "./ps.js";
 
 const PORT = +(process.env.DHRUV_PORT || 4777), DIST = fileURLToPath(new URL("../dist", import.meta.url));
@@ -70,7 +71,7 @@ wss.on("connection", (ws) => {
     setSetting("nameHeard", [...new Set([...settings().nameHeard, n])].slice(-24)); learn(settings().nameHeard); teaching--; send({ type: "teach", left: teaching }); if (!teaching) { state(); hello(); }
   }
   const callMe = async (name) => { const r = await SKILLS.get("my_name").run({ name }); state(); lists(); return r.say; };
-  const L = makeListener({ send, agent, makeCutter: earsReady() ? makeCutter : null, hear, hearHindi, named, hearOnline, aloud: (t) => line(t), hushVoice, greet: hello, bye: () => line("Call me when you need me."), lesson, onName: async (n) => line(await callMe(n)), clapOn: () => settings().clap });
+  const L = makeListener({ send, agent, makeCutter: earsReady() ? makeCutter : null, hear, hearHindi, hearQuick, plain: plainCommand, named, hearOnline: async (s) => { if (!earsOnline()) return null; const r = await hearOnline(s), t = earsTired(); if (t) { send({ type: "error", text: t }); } return r; }, aloud: (t) => line(t), hushVoice, greet: hello, bye: () => line("Call me when you need me."), lesson, onName: async (n) => line(await callMe(n)), clapOn: () => settings().clap, whistleOn: () => settings().whistle });
   L.teaching = () => teaching > 0;
   const state = () => send({ type: "hello", ears: L.ready, you: callsYou(), voice: voiceReady(), local: localReady(), online: onlineReady(), settings: settings(), spent: spent(), secrets: secretList() });
   const lists = () => send({ type: "lists", spent: spent(), facts: all("SELECT id,text FROM fact ORDER BY id DESC LIMIT 200"), talk: all("SELECT id,at,who,text FROM talk ORDER BY id DESC LIMIT 120"), items: all("SELECT id,kind,text,due,repeat FROM item WHERE done=0 ORDER BY COALESCE(due,at)"), people: all("SELECT id,name,phone,email FROM contact ORDER BY name"), log: all("SELECT id,at,action,detail,result FROM log ORDER BY id DESC LIMIT 120") });
@@ -92,13 +93,14 @@ wss.on("connection", (ws) => {
       else if (m.type === "wake") hello();
       else if (m.type === "mic" && !m.on) L.reset();
       else if (m.type === "callMe" && String(m.name || "").trim()) { const t = await callMe(String(m.name).trim().slice(0, 40)); if (m.say) line(t); }
+      else if (m.type === "rename") { const n = rename(String(m.name || "")); state(); line(`Done. From now on, call me ${n}.`); }
       else if (m.type === "askName") { L.askName(); line("What should I call you?"); }
       else if (m.type === "lists") lists();
       else if (m.type === "erase" && TABLE[m.what]) { run(`DELETE FROM ${TABLE[m.what]} WHERE id=?`, +m.id); lists(); }
       else if (m.type === "edit" && m.what === "fact" && m.text?.trim()) { run("UPDATE fact SET text=? WHERE id=?", String(m.text).trim(), +m.id); lists(); }
       else if (m.type === "person") { run("INSERT INTO contact(name,phone,email) VALUES(?,?,?) ON CONFLICT(name) DO UPDATE SET phone=excluded.phone,email=excluded.email", String(m.name).trim(), String(m.phone || "").replace(/\D/g, "").replace(/^(\d{10})$/, "91$1"), String(m.email || "").trim()); lists(); }
       else if (m.type === "eraseTalk") { run("DELETE FROM talk"); lists(); }
-      else if (m.type === "setting") { setSetting(m.key, m.value); state(); }
+      else if (m.type === "setting" && m.key !== "botName") { setSetting(m.key, m.value); state(); }
       else if (m.type === "secret") { await setSecret(m.name, m.value); state(); }
     } catch (e) { send({ type: "error", text: e.message }); }
   });

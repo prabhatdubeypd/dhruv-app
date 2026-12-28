@@ -30,7 +30,7 @@ export const run = (sql, ...a) => q(sql).run(...a);
 export const close = () => { cache.clear(); db.close(); };
 
 export const DEFAULTS = {
-  saveTalk: true, brain: "auto", monthlyLimit: 2, ollamaModel: "", onlineReadsPrivate: false, city: "", hearing: "laptop", nameHeard: [], subtitles: false, voice: "natural", clap: true,
+  saveTalk: true, brain: "auto", monthlyLimit: 2, ollamaModel: "", onlineReadsPrivate: false, city: "", hearing: "laptop", nameHeard: [], subtitles: false, voice: "natural", clap: true, whistle: true, botName: "Dhruv",
   onlineUrl: "", onlineModel: "", emailUser: "", imapHost: "imap.gmail.com", smtpHost: "smtp.gmail.com",
   browser: "", routines: { "work mode": ["open visual studio code", "open brave", "open spotify"] },
 };

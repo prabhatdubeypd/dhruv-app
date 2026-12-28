@@ -25,6 +25,25 @@ function ear(kind) {
     return OfflineRecognizer.createAsync({ featConfig: { sampleRate: 16000, featureDim: 80 }, modelConfig });
   })());
 }
+/* Spoken Hindi and Urdu are nearly the same, so the ears sometimes write Hindi in Urdu letters. He only ever shows Hindi letters. */
+const URDU = { "ب": "ब", "پ": "प", "ت": "त", "ٹ": "ट", "ث": "स", "ج": "ज", "چ": "च", "ح": "ह", "خ": "ख़", "د": "द", "ڈ": "ड", "ذ": "ज़", "ر": "र", "ڑ": "ड़", "ز": "ज़", "ژ": "ज़", "س": "स", "ش": "श", "ص": "स", "ض": "ज़", "ط": "त", "ظ": "ज़", "غ": "ग़", "ف": "फ़", "ق": "क़", "ک": "क", "ك": "क", "گ": "ग", "ل": "ल", "م": "म", "ن": "न", "ہ": "ह", "ه": "ह", "ۃ": "ह" };
+const BREATH = { "क": "ख", "ग": "घ", "च": "छ", "ज": "झ", "ट": "ठ", "ड": "ढ", "त": "थ", "द": "ध", "प": "फ", "ब": "भ", "ड़": "ढ़" };
+const WHOLE = { "یوٹیوب": "यूट्यूब", "واٹس": "व्हाट्स", "ایپ": "ऐप", "اور": "और", "گانا": "गाना", "گانے": "गाने", "ہے": "है", "ہیں": "हैं", "میں": "में", "کو": "को", "کا": "का", "کی": "की", "کے": "के", "سے": "से", "پر": "पर", "بھی": "भी", "کرو": "करो", "کریں": "करें", "کر": "कर", "دو": "दो", "بند": "बंद", "کھولو": "खोलो", "چلاؤ": "चलाओ", "چلاو": "चलाओ", "بجاؤ": "बजाओ", "سلپ": "स्लीप", "گوٹو": "गो टू", "کروم": "क्रोम", "آواز": "आवाज़", "کم": "कम", "نہیں": "नहीं", "کیا": "क्या", "مجھے": "मुझे", "اوپن": "ओपन", "پلے": "प्ले", "سونگ": "सॉन्ग" };
+function fromUrdu(w) {
+  if (WHOLE[w]) return WHOLE[w];
+  let out = ""; const cons = () => /[\u0915-\u0939\u093c\u0958-\u095f]$/u.test(out);
+  for (const c of w) {
+    if (URDU[c]) out += URDU[c]; else if (c === "ھ") out = out.replace(/ड़$|.$/u, (x) => BREATH[x] || x + "ह");
+    else if (c === "ا" || c === "آ" || c === "أ") out += cons() ? "ा" : c === "آ" || out ? "आ" : "अ"; else if (c === "و" || c === "ؤ") out += cons() ? "ो" : out ? "ओ" : "व"; else if (c === "ی" || c === "ي" || c === "ئ") out += cons() ? "ी" : out ? "ई" : "य"; else if (c === "ے") out += cons() ? "े" : "ए"; else if (c === "ں") out += "ं"; else if (c === "ع") out += out ? "" : "अ"; else if (!/[\u0600-\u06ff]/.test(c)) out += c;
+  }
+  return out;
+}
+/** Only Hindi and English letters are left. Null when it was some other language, or a jumble. */
+export function twoTongues(t) {
+  const alphabets = [/[\u0900-\u097F]/, /[\u0600-\u06FF]/, /[a-z]/i, /[\u0980-\u0D7F]/].filter((r) => r.test(t)).length;
+  if (/[^\u0000-\u007F\u0600-\u06FF\u0900-\u0D7F\u2000-\u206F₹]/.test(t) || (alphabets > 2 && t.length > 60)) return null;
+  return toHindi(t).replace(/[^\s.,!?।]*[\u0600-\u06FF][^\s.,!?।]*/g, fromUrdu).replace(/[؟،۔]/g, "").trim();
+}
 /** The Hindi ears sometimes write the right sounds in a sister script. Those alphabets share one layout in Unicode, so each letter maps straight to Hindi. */
 export const toHindi = (t) => t.replace(/[\u0980-\u0D7F]/g, (c) => String.fromCharCode(0x0900 + (c.charCodeAt(0) & 0x7f))).replace(/(?<=[\u0900-\u097F])[a-z]+/g, (x) => x.replace(/a/g, "ा").replace(/[ei]/g, "ि").replace(/[ou]/g, "ो").replace(/n/g, "न").replace(/m/g, "म").replace(/[a-z]/g, ""));
 let line = Promise.resolve();
@@ -32,23 +51,28 @@ let line = Promise.resolve();
 export function hear(samples, careful = false) {
   const padded = new Float32Array(samples.length + 8000); padded.set(samples, 4800); // A little quiet around the words helps him catch the first and last one.
   const job = line.then(async () => {
-    const go = async (kind) => { const r = await ear(kind), s = r.createStream(); s.acceptWaveform({ samples: padded, sampleRate: 16000 }); const x = await r.decodeAsync(s); return { text: kind === "hindi" ? toHindi(String(x.text || "")).trim() : String(x.text || "").trim(), lang: kind === "hindi" ? "hi" : String(x.lang || "").replace(/[<|>]/g, "") }; };
+    const go = async (kind) => { const r = await ear(kind), s = r.createStream(); s.acceptWaveform({ samples: padded, sampleRate: 16000 }); const x = await r.decodeAsync(s); const w = String(x.text || "").trim(), two = twoTongues(w); return { text: two ?? "", sure: two !== null, lang: kind === "hindi" ? "hi" : String(x.lang || "").replace(/[<|>]/g, "") }; };
     const x = await go(careful && has("sherpa-onnx-whisper-small") ? "small" : "base");
     return x.lang === "en" || !has(HINDI) ? x : go("hindi");
   });
   line = job.catch(() => {});
   return job;
 }
+/** A quick listen for plain English commands. Null when it was not clearly English. */
+export const hearQuick = (samples) => { const p = new Float32Array(samples.length + 8000); p.set(samples, 4800); const job = line.then(async () => { const r = await ear("base"), s = r.createStream(); s.acceptWaveform({ samples: p, sampleRate: 16000 }); const x = await r.decodeAsync(s); return /en/.test(x.lang || "") ? String(x.text || "").trim() : null; }); line = job.catch(() => {}); return job; };
 /** The Hindi ears alone. Null when they are not here yet. */
-export const hearHindi = async (samples) => { if (!has(HINDI)) return null; const job = line.then(async () => { const p = new Float32Array(samples.length + 8000); p.set(samples, 4800); const r = await ear("hindi"), s = r.createStream(); s.acceptWaveform({ samples: p, sampleRate: 16000 }); return toHindi(String((await r.decodeAsync(s)).text || "")).trim(); }); line = job.catch(() => {}); return job; };
+export const hearHindi = async (samples) => { if (!has(HINDI)) return null; const job = line.then(async () => { const p = new Float32Array(samples.length + 8000); p.set(samples, 4800); const r = await ear("hindi"), s = r.createStream(); s.acceptWaveform({ samples: p, sampleRate: 16000 }); return twoTongues(String((await r.decodeAsync(s)).text || "")).trim(); }); line = job.catch(() => {}); return job; };
 export const warmEars = async (all = true) => { await ear("base"); if (all && has(HINDI)) await ear("hindi"); if (all && has("sherpa-onnx-whisper-small")) await ear("small"); };
 
 /* His name as a sound, so it works however the ears would spell it. */
 const SPOT = "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20", SOUNDS = ["D R UW1 V", "D R UH1 V", "D R UW0 V", "DH R UW1 V", "D R UW1 W", "D UW1 R UW1 V", "D AH0 R UW1 V", "D R UW1 F", "D R UW1 P", "D R OW1 V"];
+/** A name the user chose, as sounds. Null means Dhruv. */
+let own = null;
+export const listenFor = (sounds) => { own = sounds; made.spot = null; };
 function spotter() {
   return (made.spot ??= (() => {
     const { KeywordSpotter } = require("sherpa-onnx-node"), d = join(M, SPOT), e = "epoch-13-avg-2-chunk-8-left-64", f = join(M, "name.txt");
-    writeFileSync(f, SOUNDS.map((x) => `${x} :2.5 #0.08 @DHRUV`).join("\n") + "\n");
+    writeFileSync(f, (own || SOUNDS).map((x) => `${x} :${own ? 2 : 2.5} #${own ? 0.12 : 0.08} @NAME`).join("\n") + "\n");
     return new KeywordSpotter({ featConfig: { sampleRate: 16000, featureDim: 80 }, modelConfig: { transducer: { encoder: join(d, `encoder-${e}.int8.onnx`), decoder: join(d, `decoder-${e}.onnx`), joiner: join(d, `joiner-${e}.int8.onnx`) }, tokens: join(d, "tokens.txt"), numThreads: 1, provider: "cpu", debug: 0 }, maxActivePaths: 4, numTrailingBlanks: 1, keywordsFile: f });
   })());
 }
@@ -68,9 +92,9 @@ export function makeCutter(onName) {
   const spot = (chunk) => {
     if (!has(SPOT)) return;
     if (!v.isDetected()) { live = null; return; }
-    if (!live) { live = { s: spotter().createStream(), n: 0, hit: false }; chunk = past.slice(-Math.max(8000, chunk.length)); live.s.acceptWaveform({ samples: new Float32Array(1600), sampleRate: 16000 }); }
+    if (!live) { live = { k: spotter(), s: null, n: 0, hit: false }; live.s = live.k.createStream(); chunk = past.slice(-Math.max(8000, chunk.length)); live.s.acceptWaveform({ samples: new Float32Array(1600), sampleRate: 16000 }); }
     if (live.hit || live.n > LIVE) return; live.n += chunk.length; live.s.acceptWaveform({ samples: chunk, sampleRate: 16000 });
-    const k = spotter(); while (k.isReady(live.s)) { k.decode(live.s); if (k.getResult(live.s).keyword) { live.hit = true; onName?.(); break; } }
+    const k = live.k; while (k.isReady(live.s)) { k.decode(live.s); if (k.getResult(live.s).keyword) { live.hit = true; onName?.(); break; } }
   };
   let left = new Float32Array(0), past = new Float32Array(0), end = 0;
   /* The finder starts a little late, so the first word can lose its beginning. The sound just before it is added back. */
