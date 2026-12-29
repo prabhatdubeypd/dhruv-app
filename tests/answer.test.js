@@ -38,3 +38,8 @@ test("a word the smart brain left out, and errors in plain words", async () => {
   let r = room(); await r.a.handle("note"); assert.doesNotMatch(r.said(), /undefined|Cannot read/);
   const n = SKILLS.get("news"), old = n.run; n.run = async () => { const e = new TypeError("fetch failed"); throw e; }; r = room(); await r.a.handle("news"); assert.match(r.said(), /reach the internet/); n.run = async () => undefined.x; r = room(); await r.a.handle("news"); assert.match(r.said(), /wrong on my side/); n.run = old;
 });
+test("his greeting is one breath, and he waits when the laptop is busy", async () => {
+  const { pieces, enough } = await import("../server/speech.js"); assert.equal(pieces("Good morning, Boss. I'm ready when you are.", true).length <= 2, true); assert.equal(pieces("Good morning, Boss.", true).length, 1); assert.ok(!pieces("Good morning, Boss. I'm ready when you are.", true).includes("Good morning,"));
+  assert.equal(pieces("Good morning, Boss. I'm ready when you are.")[0], "Good morning,"); // Every other answer still starts as fast as it did.
+  const next = "I'm ready when you are."; assert.ok(enough(1.4, 0.5, next)); assert.ok(!enough(1.4, 3, next)); assert.ok(enough(0, 9, undefined));
+});

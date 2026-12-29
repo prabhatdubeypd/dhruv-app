@@ -17,7 +17,7 @@ import { refused } from "./apps.js";
 import { rename } from "./name.js";
 import { langOf, inHindi } from "./hindi.js";
 import { due, greeting, callsYou } from "./skills/daily.js";
-import { soundIs, hear, hearHindi, hearQuick, named, speak, pieces, makeCutter, earsReady, voiceReady, warmEars, warmVoice } from "./speech.js";
+import { soundIs, hear, hearHindi, hearQuick, named, speak, pieces, makeCutter, earsReady, voiceReady, warmEars, warmVoice, enough } from "./speech.js";
 import { localReady, onlineReady, warm, hearOnline, earsOnline, earsTired } from "./brain.js";
 import { psStop } from "./ps.js";
 import { live as now, modeText } from "./live.js";
@@ -71,7 +71,7 @@ server.on("upgrade", (req, sock, head) => {
 const SIGNS = { up: ["set_volume", { level: "+6" }, "Louder"], down: ["set_volume", { level: "-6" }, "Quieter"], next: ["media", { action: "next" }, "Next"], previous: ["media", { action: "previous" }, "Previous"], photo: ["screenshot", {}, ""], dance: ["dance"] };
 const HELLO = ["I'm here.", "Yes?", "Listening.", "Go ahead."];
 learn(settings().nameHeard);
-let live = null, greet = !!process.env.DHRUV_GREET;
+let live = null, greet = !!process.env.DHRUV_GREET, greetReady = Promise.resolve();
 wss.on("connection", (ws, req) => {
   const from = /Electron/.test(req?.headers["user-agent"] || "") ? "his app" : "a browser page", stamp = () => new Date().toLocaleString("en-IN"); if (live) console.log(`${stamp()} ${from} took over the window's line`);
   ws.on("error", (e) => console.error("line:", e.message)); ws.on("close", (code) => console.log(`${stamp()} the line to ${from} closed (${code})`));
@@ -82,11 +82,15 @@ wss.on("connection", (ws, req) => {
   /* Every sentence he is saying, with when it will have been heard, so "go on" can pick up where he was cut off. */
   let plays = [], heardBy = 0;
   const cut = () => { const t = plays.filter((x) => x.end > Date.now()).map((x) => x.p).join(" "); plays = []; heardBy = 0; if (t.length > 25) last.unsaid = t; utter++; };
-  const aloud = (text) => { const n = utter, mine = pieces(text).map((p) => ({ p, end: Infinity })); plays = [...plays.filter((x) => x.end > Date.now()), ...mine]; if (text.length > 30) last.unsaid = ""; voice = voice.then(async () => {
+  const aloud = (text, whole = false) => { const n = utter, mine = pieces(text, whole).map((p) => ({ p, end: Infinity })); plays = [...plays.filter((x) => x.end > Date.now()), ...mine]; if (text.length > 30) last.unsaid = ""; voice = voice.then(async () => {
     if (!voiceReady()) return;
     for (let i = 0; L.holding && n === utter && i < 200; i++) await new Promise((r) => setTimeout(r, 60)); // You are still talking, so he waits.
     if (n !== utter) return; L.saying = text;
-    for (const x of mine) { if (n !== utter) return; const q = quietly(); if (q === "silent") { send({ type: "quietly" }); break; } const a = await speak(x.p, x === mine[0]), soft = q === "soft" ? 0.4 : 1; if (n !== utter || ws.readyState !== 1) return; const h = Buffer.alloc(4); h.writeUInt32LE(a.rate); send({ type: "piece", text: x.p }); const pcm = Int16Array.from(a.samples, (x) => Math.max(-1, Math.min(1, x * soft)) * 32767); ws.send(Buffer.concat([h, Buffer.from(pcm.buffer)])); x.end = heardBy = Math.max(heardBy, Date.now()) + (a.samples.length / a.rate) * 1000; }
+    /* Only in his first minute, while the laptop is still starting: a voice can take longer to make than to hear. Then he waits a little before he starts, instead of stopping between the words. */
+    const go = (a, x, soft) => { const h = Buffer.alloc(4); h.writeUInt32LE(a.rate); send({ type: "piece", text: x.p }); const pcm = Int16Array.from(a.samples, (v) => Math.max(-1, Math.min(1, v * soft)) * 32767); ws.send(Buffer.concat([h, Buffer.from(pcm.buffer)])); x.end = heardBy = Math.max(heardBy, Date.now()) + (a.samples.length / a.rate) * 1000; };
+    let held = [], work = 0, sound = 0;
+    for (const [i, x] of mine.entries()) { if (n !== utter) return; const q = quietly(); if (q === "silent") { send({ type: "quietly" }); break; } const t = Date.now(), a = await speak(x.p, i === 0); if (n !== utter || ws.readyState !== 1) return; work += Date.now() - t; const long = a.samples.length / a.rate; sound += long; held.push([a, x, q === "soft" ? 0.4 : 1]);
+      const ready = Math.max(0, heardBy - Date.now()) / 1000 + held.reduce((s, [b]) => s + b.samples.length / b.rate, 0); if (process.uptime() < 90 && held.length < 3 && !enough(ready, work / 1000 / Math.max(0.2, sound), mine[i + 1]?.p)) continue; for (const h of held) go(...h); held = []; }
     send({ type: "said" });
   }).catch((e) => console.error("voice:", e.message)); };
   const quietly = () => (quietNow() ? settings().quietHow : "");
@@ -194,7 +198,7 @@ wss.on("connection", (ws, req) => {
   }, 1000);
   ws.on("close", () => { clearInterval(tick); clearInterval(back); clearInterval(ear); now.enrol = null; now.dancing = false; if (now.tape) endTape().catch(() => {}); L.drop(); agent.halt(); utter++; if (live === ws) live = null; });
   state(); lists();
-  if (greet) { greet = false; setTimeout(() => happened("morning", jobs.doText).catch(() => {}), 12000); setTimeout(() => { if (ws.readyState !== 1 || L.awake) return; const t = greeting(); L.stay(); send({ type: "say", text: t }); aloud(t); }, 1500); }
+  if (greet) { greet = false; setTimeout(() => happened("morning", jobs.doText).catch(() => {}), 12000); setTimeout(async () => { await greetReady; if (ws.readyState !== 1 || L.awake) return; const t = greeting(); L.stay(); send({ type: "say", text: t }); aloud(t, true); }, 1500); }
 });
 
 /* When his window has been closed for a minute he stops too, so nothing is left running. */
@@ -217,6 +221,8 @@ server.listen(PORT, "127.0.0.1", async () => {
   writeFileSync(join(DATA, "running.txt"), String(process.pid));
   if (!process.argv.includes("--no-window")) openWindow();
   // The ones he needs first. The spare ears load when they are needed.
+  /* The greeting is made first and whole, before the other things that keep a starting laptop busy. */
+  if (greet && voiceReady()) { greetReady = (async () => { for (const p of pieces(greeting(), true)) await speak(p); })().catch(() => {}); await greetReady; }
   await Promise.allSettled([earsReady() && warmEars(false), voiceReady() && warmVoice().then(async () => { for (const t of HELLO) await speak(t, false); for (const t of HELLO) await speak(inHindi(t).text, false); })]);
   console.log("Listening.");
   if (voiceReady()) for (const n of titles().slice(0, 2)) for (const t of HELLO) await speak(`${t.slice(0, -1)}, ${/^(?:sir|madam|boss)$/i.test(n) ? n.toLowerCase() : n}${t.at(-1)}`, false).catch(() => {});

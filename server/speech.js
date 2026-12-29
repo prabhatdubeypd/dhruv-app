@@ -148,7 +148,9 @@ const natural = () => (made.natural ??= (async () => {
 const useNatural = () => has(NATURAL) && (settings().voice === "natural" || !readdirSync(M).some((d) => d.startsWith("vits-piper-en")));
 export const warmVoice = () => (useNatural() ? natural() : voice("en"));
 /** Splits long answers so the first words come quickly. */
-export const pieces = (t) => (t.replace(/^([^,.!?।]{8,60},) /, "$1\u0001").split("\u0001").flatMap((x) => x.match(/[^.!?।]+[.!?।]*/g) || [x])).reduce((a, s) => { if (a.length > 1 && !s.startsWith("\n") && (a.at(-1) + s).length < 60) a[a.length - 1] += s; else a.push(s); return a; }, []).map((s) => s.trim()).filter((s) => /[\p{L}\p{N}]/u.test(s));
+export const pieces = (t, whole = false) => ((!whole ? t.replace(/^([^,.!?।]{8,60},) /, "$1\u0001") : t).split("\u0001").flatMap((x) => x.match(/[^.!?।]+[.!?।]*/g) || [x])).reduce((a, s) => { if (a.length > 1 && !s.startsWith("\n") && (a.at(-1) + s).length < 60) a[a.length - 1] += s; else a.push(s); return a; }, []).map((s) => s.trim()).filter((s) => /[\p{L}\p{N}]/u.test(s));
+/** Is there enough sound ready to start, or would he stop in the middle of a sentence to make the rest? `pace` is seconds of work for one second of sound. */
+export const enough = (ready, pace, next) => !next || pace * next.length * 0.065 <= ready;
 const said = new Map(); // Short things he says often are kept, so they come out at once.
 const keep = (key, text, r) => { if (text.length < 40) { said.set(key, r); if (said.size > 80) said.delete(said.keys().next().value); } return r; };
 /** `quick` starts sooner. The rest of an answer is made more smoothly, while he is already talking. */
