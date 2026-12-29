@@ -36,3 +36,10 @@ test("both hands zoom, a pinch turns, and shaking hands stay calm", () => {
   assert.equal(play([[1500, one(F, { pinch: true })]], { up: true }).s.last.busy, false); // A fist is not a pinch.
 });
 test("with only the wake sign turned on, no other sign does anything", () => { const s = { up: true, play: false }; assert.deepEqual(play([[2000, one("Thumb_Up")], [900, one("Victory")], [600, none], [500, one(F)], [450, one(P)], [900, one(F)]], s).got, ["sleep"]); });
+test("on a busy laptop, with only a few pictures a second, the wake sign still works and nothing else wakes him", () => {
+  const slow = (gap, steps) => { const read = handPlay(), got = []; let t = 1000; for (const [ms, what] of steps) for (const e = t + ms; t < e; t += gap) { const o = read(...what, t, 1, { up: false }); if (o.sign) got.push(o.sign); } return got; };
+  for (const gap of [180, 250, 350, 450]) {
+    assert.deepEqual(slow(gap, [[1000, one(F)], [1000, one(P)]]), ["wake"], `${gap}`);
+    for (const no of [[[3000, one(P)]], [[3000, one(F)]], [[gap, one(F)], [2000, one(P)]], [[1000, one(F)], [gap, one(P)], [2000, one("")]], [[1000, one(F)], [2500, one("")], [1000, one(P)]], [[2000, one("Thumb_Up")], [1000, one(P)]]]) assert.deepEqual(slow(gap, no), [], `${gap} ${JSON.stringify(no.map((x) => x[0]))}`);
+  }
+});

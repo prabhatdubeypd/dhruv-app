@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { makeWatch } from "./watch.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url)), DATA = process.env.DHRUV_DATA || (app.isPackaged ? join(app.getPath("appData"), "Dhruv") : join(ROOT, "data"));
 const MODELS = process.env.DHRUV_MODELS || (app.isPackaged ? join(process.env.LOCALAPPDATA, "Dhruv", "models") : join(ROOT, "models"));
@@ -20,7 +21,7 @@ let win, tray, brain, full = false, mic = false, quitting = false, falls = 0, hi
 /* ---- the server that hears, thinks and acts ---- */
 function start() {
   const log = createWriteStream(join(DATA, "dhruv.log"));
-  brain = spawn(process.execPath, ["--no-warnings", join(ROOT, "server/index.js"), "--no-window", "--with-parent"], { cwd: ROOT, stdio: ["pipe", "pipe", "pipe"], windowsHide: true, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", DHRUV_MODELS: MODELS, DHRUV_PORT: PORT, DHRUV_DATA: DATA, DHRUV_GREET: !greeted && process.argv.includes("--quiet") ? "1" : "" } });
+  brain = spawn(process.execPath, ["--no-warnings", join(ROOT, "server/index.js"), "--no-window", "--with-parent"], { cwd: ROOT, stdio: ["pipe", "pipe", "pipe"], windowsHide: true, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", DHRUV_MODELS: MODELS, DHRUV_PORT: PORT, DHRUV_DATA: DATA, DHRUV_GREET: !greeted && process.argv.includes("--quiet") && !process.argv.includes("--again") ? "1" : "" } });
   brain.stdout.pipe(log); brain.stderr.pipe(log);
   brain.on("error", () => { tray?.setToolTip("Dhruv can't start. Install him again."); });
   greeted = true; const born = Date.now();
@@ -38,6 +39,7 @@ async function load() {
 const popup = () => { const a = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea; return { x: a.x, y: a.y, width: a.width, height: a.height - 1 }; }; // The whole screen is his to move in. One line less, so Windows doesn't take it for a full-screen game.
 const large = () => { const a = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea, w = Math.min(1280, a.width - 40), h = Math.min(820, a.height - 40); return { x: Math.round(a.x + (a.width - w) / 2), y: Math.round(a.y + (a.height - h) / 2), width: w, height: h }; };
 function look(on, settings) {
+  if (on && watch.dead()) return again(settings ? ["--settings"] : []);
   full = on; clearTimeout(hideTimer);
   win.setBounds(on ? large() : popup());
   win.setFocusable(on); win.setSkipTaskbar(!on); win.setIgnoreMouseEvents(!on, { forward: true });
@@ -115,6 +117,13 @@ async function install(which) {
   const f = join(app.getPath("temp"), `Dhruv-Setup-${Date.now()}.exe`); writeFileSync(f, Buffer.concat(parts)); keep({ before: which === "latest" ? VERSION : "" });
   spawn(f, ["--updated", "/S", "--force-run"], { detached: true, stdio: "ignore" }).unref(); app.quit();
 }
+/** Starts all of him afresh. With "--quiet" he only listens, and he does not greet a second time. */
+let leaving = false; const again = (how) => { if (leaving) return; leaving = true; app.relaunch({ args: [...process.argv.slice(1).filter((a) => !["--quiet", "--again", "--settings", "--updated"].includes(a)), ...how] }); app.quit(); setTimeout(() => app.exit(0), 3000); };
+const watch = makeWatch({ reload: load, restart: () => again(["--quiet", "--again"]), unlock: () => { win?.webContents.send("locked", false); win?.webContents.send("again"); } });
+async function lookAfter() {
+  const line = await fetch(`${HOME}/line`, { signal: AbortSignal.timeout(2000) }).then((r) => (r.ok ? r.text() : null)).then((t) => (t === null ? null : +t), () => null);
+  watch.tick(Date.now(), { line, idle: powerMonitor.getSystemIdleTime(), locked: powerMonitor.getSystemIdleState(3600) === "locked" }); setTimeout(lookAfter, 3000);
+}
 let updating = null;
 ipcMain.handle("update", (e) => { if (e.sender !== win?.webContents || !app.isPackaged) return "Updates work in the installed app"; updating ??= install("latest").then(() => "", (x) => x.message).finally(() => { updating = null; }); return updating; });
 /** After an update he looks at himself. If he can't start, he offers the version that worked. */
@@ -163,9 +172,9 @@ else {
     tray = new Tray(icon(false)); tray.on("click", () => look(true)); menu();
     globalShortcut.register("Control+Alt+G", () => win.webContents.send("wake"));
     globalShortcut.register("Control+Alt+D", () => { look(true); win.webContents.send("type"); });
-    for (const [e, on] of [["lock-screen", true], ["suspend", true], ["unlock-screen", false], ["resume", false]]) powerMonitor.on(e, () => win?.webContents.send("locked", on)); // Nobody is at a locked laptop, so the camera closes.
+    for (const [e, on] of [["lock-screen", true], ["suspend", true], ["unlock-screen", false], ["resume", false]]) powerMonitor.on(e, () => { watch.closed(on, Date.now()); win?.webContents.send("locked", on); }); // Nobody is at a locked laptop, so the camera closes.
     powerMonitor.on("resume", () => setTimeout(() => win?.webContents.send("again"), 4000));
-    load(); firstTime(); selfTest();
+    load(); firstTime(); selfTest(); lookAfter();
   });
   app.on("window-all-closed", () => {});
   app.on("before-quit", () => { quitting = true; setup?.kill(); brain?.stdin.end(); });

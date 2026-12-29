@@ -21,15 +21,17 @@ export function handPlay() {
     // Someone at the back of the room is not talking to him.
     let h = hands.map((p, i) => { const size = far(p[0], p[9]) || 0.01; return { x: 1 - p[9].x, y: p[9].y, size, tall: p[0].y - p[9].y > size * 0.5, pinch: far(p[4], p[8]) / size, s: signs[i] || "" }; }).filter((x) => x.size > 0.07);
     if (!h.length) { if (now - lastHands > 400) { wait = false; clear(); } if (now - lastHands > 600) { swipedTo = 0; path = []; } return { ...out, busy: false, hand: now - lastHands < 1500 }; } // A hand lost for a blink is still there.
-    lastHands = now; out.hand = true; if (wait) return { ...out, busy: false };
+    const gap = now - lastHands, slow = gap > 150 && gap < 1000; lastHands = now; out.hand = true; if (wait) return { ...out, busy: false };
     if (h.length !== count) { count = h.length; countAt = now; soft = []; } // Shaky points are evened out: slow moves are smooth, quick ones are not held back.
     h = h.sort((a, b) => a.x - b.x).map((x, i) => { const o = soft[i]; if (!o) return (soft[i] = { ...x }); const k = clamp(Math.hypot(x.x - o.x, x.y - o.y) * 14, 0.35, 1); return (soft[i] = { ...x, x: o.x + (x.x - o.x) * k, y: o.y + (x.y - o.y) * k }); });
     // One odd picture in between does not change a sign.
     const raw = h.length === 1 ? h[0].s : ""; if (raw !== seen) { seen = raw; seenAt = now; } if (raw !== sign && now - seenAt >= 90) { sign = raw; since = seenAt; fired = ""; } const s = sign, held = raw === s ? now - since : 0, one = h[0];
 
     if (!up) {
-      if (s === "Closed_Fist" && held > 300 && one.size > 0.1 && one.tall) shut = now;
-      if (s === "Open_Palm" && held > 200 && one.tall && shut && now - shut < 1300) { clear(); wait = true; out.sign = "wake"; }
+      // On a busy laptop he sees only a few pictures a second. Then two in a row that agree are enough.
+      const sure = (ms) => held > ms || (slow && held >= gap);
+      if (s === "Closed_Fist" && sure(300) && one.size > 0.1 && one.tall) shut = now;
+      if (s === "Open_Palm" && sure(200) && one.tall && shut && now - shut < 1300 + (slow ? gap : 0)) { clear(); wait = true; out.sign = "wake"; }
       return { ...out, busy: false };
     }
     if (h.length === 2 && !play) return { ...out, busy: false };
@@ -59,11 +61,13 @@ export function handPlay() {
   };
 }
 const signsOf = (r) => (r.landmarks || []).map((p, i) => { const g = r.gestures?.[i]?.[0]; return g?.score > 0.55 && g.categoryName !== "None" ? g.categoryName : fingers(p); });
+/** After sleep Windows sometimes never answers when asked for the camera. Then he stops waiting, and lets go of a camera that comes too late. */
+const inTime = (asked, ms = 15000) => { let late = false, t; asked.then((s) => late && s.getTracks().forEach((x) => x.stop()), () => {}); return Promise.race([asked, new Promise((_, no) => { t = setTimeout(() => { late = true; no(new Error("Windows did not open the camera in time")); }, ms); })]).finally(() => clearTimeout(t)); };
 /** `mode()` says whether he is on the screen. While he sleeps he looks only a few times a second. */
 export async function watchHands({ onMove, zoom, mode = () => ({}), onRaw, onLost = () => {}, media = navigator.mediaDevices }) {
   const { GestureRecognizer } = await import("@mediapipe/tasks-vision"), files = { wasmLoaderPath: "/hands/vision_wasm_internal.js", wasmBinaryPath: "/hands/vision_wasm_internal.wasm" };
   // Some graphics chips find no hands and say nothing, so the processor does it.
-  const eye = await GestureRecognizer.createFromOptions(files, { baseOptions: { modelAssetPath: "/hands/gesture_recognizer.task", delegate: "CPU" }, runningMode: "VIDEO", numHands: 2 }), stream = await media.getUserMedia({ video: { width: 640, height: 480, frameRate: 24 } }).catch((e) => { eye.close(); throw e; });
+  const eye = await GestureRecognizer.createFromOptions(files, { baseOptions: { modelAssetPath: "/hands/gesture_recognizer.task", delegate: "CPU" }, runningMode: "VIDEO", numHands: 2 }), stream = await inTime(media.getUserMedia({ video: { width: 640, height: 480, frameRate: 24 } })).catch((e) => { eye.close(); throw e; });
   const v = document.createElement("video"); v.srcObject = stream; v.muted = true; await v.play();
   const read = handPlay(); let on = true, at = -1, t = 0; const stop = () => { if (!on) return; on = false; clearTimeout(t); stream.getTracks().forEach((x) => x.stop()); v.srcObject = null; eye.close(); };
   stream.getVideoTracks()[0]?.addEventListener("ended", () => { if (on) { stop(); onLost(); } });

@@ -52,6 +52,7 @@ const CSP = `default-src 'self'; script-src 'self' blob: 'wasm-unsafe-eval'; wor
 const server = createServer(async (req, res) => {
   if (!HOSTS.has(req.headers.host) || req.method !== "GET") { res.writeHead(403); return res.end(); }
   const path = normalize(decodeURIComponent(new URL(req.url, "http://x").pathname)).replace(/^[\\/]+/, "") || "index.html";
+  if (path === "line") { res.writeHead(200, { "content-type": "text/plain", "cache-control": "no-store" }); return res.end(String(wss.clients.size)); } // How many pages are connected. His app asks, to notice a window that did not wake up.
   const part = /^hands[\\/]([\w.]+)$/.exec(path)?.[1], f = part ? join(MODELS, "hands", part) : join(DIST, path); // Hand control is a part that is only here once it was turned on.
   if (!(part || f.startsWith(DIST)) || !existsSync(f)) { res.writeHead(404); return res.end("Not found"); }
   let body = await fs.readFile(f);
@@ -146,6 +147,7 @@ wss.on("connection", (ws, req) => {
       const m = JSON.parse(d.toString());
       if (guest() && (/^(?:erase|edit|person|eraseTalk|secret|callMe|rename|teach|backup|restore|fix)$/.test(m.type) || (m.type === "setting" && m.key !== "guest"))) return send({ type: "error", text: "Guest mode is on. Turn it off first." });
       if (m.type === "stay") L.stay();
+      else if (m.type === "camera") { const why = String(m.why || "").slice(0, 200); if (why !== now.camera) { now.camera = why; console.log(`${new Date().toLocaleString("en-IN")} ${why ? `the camera did not open. ${why}` : "the camera is open for hand signs"}`); } }
       else if (m.type === "board") { const show = (b) => send({ type: "board", ...b }); show(await board(() => board().then(show, () => {}))); unsaved().then((l) => send({ type: "unsaved", list: l }), () => {}); }
       else if (m.type === "openPoint") send({ type: "error", text: await openPoint(String(m.id)) });
       else if (m.type === "circled") {
