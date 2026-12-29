@@ -22,8 +22,8 @@ export default function App() {
   useEffect(() => { shell?.setup().then((s) => setHello(!!s.welcome)); }, []);
   useEffect(() => { try { face.current = makeFace(canvas.current, { play: true }); Object.assign(face.current.state, { level, bars, sound }); } catch { setNo3d(true); } return () => face.current?.stop(); }, [level, bars, sound]);
   useEffect(() => { if (face.current) Object.assign(face.current.state, { awake: g.awake || g.speaking || g.dancing, mode: g.mode === "thinking" ? "thinking" : g.awake && !g.speaking ? "listening" : "idle" }); }, [g.awake, g.speaking, g.dancing, g.mode]);
-  const { look, shape } = g.info?.settings || {};
-  useEffect(() => { if (face.current) Object.assign(face.current.state, { color: look || "gold", shape: shape || "rings", clear: !!shell && !full, tall: shell && !full ? 520 : 0 }); face.current?.fit(); }, [look, shape, full, level]);
+  const { look, shape, motion } = g.info?.settings || {};
+  useEffect(() => { if (face.current) Object.assign(face.current.state, { color: look || "gold", shape: shape || "rings", motion: motion || 0.55, clear: !!shell && !full, tall: shell && !full ? 520 : 0 }); face.current?.fit(); }, [look, shape, motion, full, level]);
   /* Over his body, the pop-up takes the mouse after a short rest, so he can be turned and zoomed. Elsewhere, clicks go to whatever is behind him. */
   useEffect(() => {
     if (!shell || full || !active) return; let mine = false, t = 0; const give = () => { clearTimeout(t); t = 0; if (mine) { mine = false; shell.mouse(false); } };
@@ -85,6 +85,9 @@ export default function App() {
     w.document.body.append(c); c.style.cssText = "width:100vw;height:100vh;display:block"; face.current.moveTo(w); setMini(true);
     w.addEventListener("pagehide", () => { c.style.cssText = ""; stage.current.prepend(c); face.current.moveTo(window); setMini(false); });
   }
+  /* When he has finished speaking, his words go too. What he only wrote stays long enough to read. */
+  const spoke = useRef(false), { said, mode, clearSaid } = g, stays = full && g.typed;
+  useEffect(() => { if (speaking) { spoke.current = true; return; } if (!said || mode === "thinking" || stays) return; const t = setTimeout(() => { spoke.current = false; clearSaid(); }, spoke.current ? 1500 : Math.min(15000, 4000 + said.length * 60)); return () => clearTimeout(t); }, [said, speaking, mode, stays, clearSaid]);
   /* His words stay off the screen unless the user asked for subtitles, or typed instead of speaking. */
   const subs = !!info?.settings.subtitles || (full && g.typed) || g.forced;
   const bot = info?.settings.botName || "Dhruv";

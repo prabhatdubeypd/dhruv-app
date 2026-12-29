@@ -9,6 +9,7 @@ export const siteFor = (n) => SITES[n.toLowerCase().trim()];
 export function safeUrl(u) {
   let x = String(u).trim();
   if (!/^[a-z][a-z0-9+.-]*:/i.test(x)) x = "https://" + x;
+  if (!URL.canParse(x)) throw new Error("That doesn't look like a web address");
   const p = new URL(x);
   if (!["http:", "https:"].includes(p.protocol) || p.username) throw new Error("I only open normal web addresses");
   return p.href;

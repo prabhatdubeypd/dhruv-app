@@ -124,11 +124,11 @@ export function useDhruv() {
   useEffect(() => { if (!shell) return; const off = [shell.onMic((on) => (on ? micOn() : micOff())), shell.onWake(() => { micOn(); send({ type: "wake" }); }), shell.onAgain(() => { if (mic.current?.now) { micOff(); micOn(); } })]; /* The laptop woke up: its old sound line may be dead. */ return () => off.forEach((f) => f()); }, [micOn, micOff, send]);
   /** Chosen in Settings: move over at once. */
   const useDevice = useCallback(async (kind, d) => { choose(kind, d); if (kind === "audiooutput") { await useSpeaker(audio().c); chime(); } else if (mic.current?.now) { micOff(); micOn(); } }, [audio, chime, micOff, micOn]);
-  const clearNote = useCallback(() => up({ note: "" }), [up]);
+  const clearNote = useCallback(() => up({ note: "" }), [up]), clearSaid = useCallback(() => up({ said: "", heard: "", forced: false }), [up]);
   const endCircle = useCallback(() => up({ circle: null }), [up]), closeCard = useCallback(() => up({ card: null }), [up]), setDust = useCallback((dust) => up({ dust }), [up]);
   const tell = useCallback((note) => up({ note }), [up]), seen = useCallback((on) => up((o) => ({ lights: { ...o.lights, camera: on } })), [up]);
   const say = useCallback((text) => { audio().c.resume(); up({ heard: text, said: "", note: "", typed: true }); send({ type: "text", text }); }, [audio, send, up]);
   const stop = useCallback(() => { quiet(); send({ type: "stop" }); up({ ask: null, mode: "idle" }); }, [quiet, send, up]);
   const fix = useCallback((was, now) => { up({ heard: now, said: "", typed: true }); send({ type: "fix", was, now }); }, [send, up]);
-  return { ...s, useDevice, fix, send, say, stop, micOn, micOff, level, bars, sound, clearNote, tell, seen, endCircle, closeCard, setDust };
+  return { ...s, useDevice, fix, send, say, stop, micOn, micOff, level, bars, sound, clearNote, clearSaid, tell, seen, endCircle, closeCard, setDust };
 }

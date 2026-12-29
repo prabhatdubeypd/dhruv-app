@@ -1,5 +1,5 @@
 /* Taking turns, the way people do: he waits until you finish, goes quiet when you start, and carries on if you only said "hmm". */
-import { wake, called, onlyName, lookalike, maybeHindi, nameLike, commands, isStop, isSleep, isYes, isNo, unfinished, trailing, joined, trimmed, phantom, isHmm, sounds, nameFrom } from "./intents.js";
+import { wake, called, onlyName, lookalike, maybeHindi, nameLike, commands, isStop, isSleep, isYes, isNo, noNoise, unfinished, trailing, joined, trimmed, phantom, isHmm, sounds, nameFrom } from "./intents.js";
 import { langOf } from "./hindi.js";
 import { LONG } from "./rules.js";
 import { makeClaps, makeWhistle } from "./clap.js";
@@ -35,6 +35,7 @@ export function makeListener({ send, agent, makeCutter, hear, hearHindi, hearQui
   }
   const finish = () => { if (!half) return; if (cutter?.talking || waiting) { half.timer = setTimeout(finish, 200); return; } const h = half; half = null; go(trimmed(h.text) || h.text, h.sure); };
   /** Decides whether the sentence is over. A clear command is done at once. */
+  const reply = (t) => (agent.answers ? agent.answers(t) : isYes(t) || isNo(t));
   function settle(text, sure, at) {
     const alone = commands(text);
     if (half) { clearTimeout(half.timer); text = joined(half.text, text); sure &&= half.sure; half = null; }
@@ -58,16 +59,17 @@ export function makeListener({ send, agent, makeCutter, hear, hearHindi, hearQui
     if (byName && samples.length < 20000) { const q = await hearQuick(samples), other = lookalike(q); if (onlyName(q, !other) || onlyName(await hearHindi(samples), !other)) { why("his name"); return greet(); } if (other) return; } // Only his name. The words must agree, because "true" and "Drew" sound close.
     // The laptop listens first. A plain command, "hmm" or his own echo never needs the online ears, which are limited each day.
     let first = wasAwake && samples.length < 16000 * 5 ? await hearQuick(samples) : null, hindi = false;
-    if (first === null && wasAwake && samples.length < 16000 * 5) { const h = await hearHindi(samples); if (h && (plain(h) || isStop(h) || (agent.waiting && (isYes(h) || isNo(h))))) { first = h; hindi = true; } }
-    if (first && o.over && (isStop(first) || (!agent.waiting && isHmm(first)) || sounds(first, saying))) { if (isStop(first)) { hush(); stay(8000); } return; }
-    const clear = first && !half && (plain(first) || isStop(first) || isSleep(first) || (agent.waiting && (isYes(first) || isNo(first))));
+    if (first === null && wasAwake && samples.length < 16000 * 5) { const h = await hearHindi(samples); if (h && (plain(h) || isStop(h) || (agent.waiting && reply(h)))) { first = h; hindi = true; } }
+    if (first && o.over && (isStop(first) || (!agent.waiting && isHmm(first)) || sounds(first, saying))) { if (isStop(first)) { hush(); agent.callOff?.(); stay(8000); } return; }
+    const clear = first && !half && (plain(first) || isStop(first) || isSleep(first) || (agent.waiting && reply(first)));
     const out = clear ? { text: first, sure: true } : first === "" || !wasAwake ? null : await hearOnline(samples); // Faint noise, and everything before he is called, stay with the laptop's own ears. The exact ones are limited each day.
     let { text, lang, sure = true } = out ? { text: out.text, lang: hindi ? "hi" : "", sure: out.sure } : await hear(samples);
     if (!text && !out && !sure && wasAwake && !over && !sorry) { sorry = true; stay(); return aloud("Sorry, I didn't catch that. Say it again?", true); }
+    text = noNoise(text);
     if (!text || /^[\s([♪*]/.test(text) || phantom(text)) return;
     text = fix(text);
     if (moving() && !wasAwake && commands(text)?.[0].tool === "dance") return hush(); // "Stop dancing" needs no name.
-    if (isStop(text)) { if (moving() && !wasAwake) return hush(); if (o.over || speaking || wasAwake) { hush(); stay(8000); } return; }
+    if (isStop(text)) { if (moving() && !wasAwake) return hush(); if (o.over || speaking || wasAwake) { hush(); agent.callOff?.(); stay(8000); } return; }
     let again = null, w = wake(text) || (byName ? called(text) : null);
     if (byName && !w && samples.length < 16000 * 8 && (wrongName.n < 2 || now() - wrongName.at > 18e5)) { const o2 = again = await hearOnline(samples), t = o2?.text && fix(o2.text), x = t && (wake(t) || called(t)); if (x) { w = x; text = t; sure = o2.sure; } } // He heard his name as a sound, but wrote something else. The exact ears may look twice in half an hour.
     if (byName) wrongName = w ? { n: 0, at: 0 } : { n: wrongName.n + 1, at: now() };
@@ -75,7 +77,7 @@ export function makeListener({ send, agent, makeCutter, hear, hearHindi, hearQui
       // His own voice can reach the microphone, and "hmm" only means go on.
       if (sounds(text, saying) || (isHmm(text) && !agent.waiting)) return;
       if (!wasAwake && !w) return;
-      if (!w && !commands(text) && !(agent.waiting && (isYes(text) || isNo(text))) && text.trim().split(/\s+/).length < 2) return;
+      if (!w && !commands(text) && !(agent.waiting && reply(text)) && text.trim().split(/\s+/).length < 2) return;
       hushVoice();
     }
     if (!w && !wasAwake && lang === "en" && maybeHindi(text)) { const h = await hearHindi(samples), x = h && wake(h); if (x) { w = x; text = h; lang = "hi"; } }
@@ -91,7 +93,7 @@ export function makeListener({ send, agent, makeCutter, hear, hearHindi, hearQui
     if (lang === "en" && !agent.waiting && !commands(text) && !isSleep(text)) { const again = (await hear(samples, true)).text; text = wake(again)?.rest || again || text; }
     if (letters(text) < 3 && !agent.waiting) return;
     if (isSleep(text) && !agent.waiting) { drop(); agent.lang = langOf(text, agent.lang); bye(); return rest(); }
-    if (agent.waiting && !isYes(text) && !isNo(text) && text.split(" ").length < 2) return;
+    if (agent.waiting && !reply(text) && text.split(" ").length < 2) return agent.unclear?.();
     settle(text, sure, o.at);
   }
 

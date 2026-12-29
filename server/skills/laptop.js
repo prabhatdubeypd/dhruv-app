@@ -1,3 +1,4 @@
+import { live } from "../live.js";
 import { ps } from "../ps.js";
 import { best } from "../match.js";
 import { settings } from "../store.js";
@@ -45,7 +46,17 @@ export async function appList(fresh = false) {
   if (!apps || fresh || Date.now() - at > 600000) asking ??= ps("Get-StartApps | ForEach-Object { [pscustomobject]@{ name=$_.Name; id=$_.AppID } }", {}, 30000).then((l) => { apps = l; at = Date.now(); return l; }).finally(() => { asking = null; });
   if (!apps || fresh) return asking; asking?.catch(() => {}); return apps;
 }
-const ALIAS = { "vs code": "Visual Studio Code", vscode: "Visual Studio Code", code: "Visual Studio Code", chrome: "Google Chrome", kron: "Google Chrome", karon: "Google Chrome", edge: "Microsoft Edge", explorer: "File Explorer", files: "File Explorer", "file manager": "File Explorer", calc: "Calculator" };
+const BROWSERS = /^(?:brave|chrome|msedge|firefox|opera|vivaldi|arc)$/i;
+/** The windows somebody means by "Brave and Chrome", "all browsers" or one name. */
+export function meant(name, list) {
+  const one = (n) => { const k = best(n, Object.keys(ALIAS), (x) => x, 0.78), t = k ? ALIAS[k] : n, w = pickWindow(t, list) || (k && pickWindow(n, list)); return !w ? [] : BROWSERS.test(w.app) ? list.filter((x) => x.app === w.app) : [w]; };
+  if (/^(?:this|the|current|ye|yeh|is)(?: (?:window|app|one|ko))*$/i.test(name.trim())) return { found: list.slice(0, 1), missing: list.length ? [] : ["anything"] };
+  if (/^(?:(?:all|every|my|the|sab|sare|both|open|web) )*(?:browsers?|brauz?jh?ar)$/i.test(name.trim())) return { found: list.filter((w) => BROWSERS.test(w.app)), missing: [] };
+  const whole = one(name); if (whole.length) return { found: whole, missing: [] };
+  const parts = name.split(/\s*,\s*|\s+(?:and|aur|or|&)\s+/i).map((x) => x.replace(/^(?:and|aur) /i, "").trim()).filter(Boolean); if (parts.length < 2) return { found: [], missing: [name] };
+  const got = parts.map((p) => [p, one(p)]); return { found: [...new Set(got.flatMap(([, w]) => w))], missing: got.filter(([, w]) => !w.length).map(([p]) => p) };
+}
+const ALIAS = { "vs code": "Visual Studio Code", vscode: "Visual Studio Code", code: "Visual Studio Code", chrome: "Google Chrome", kron: "Google Chrome", crone: "Google Chrome", krome: "Google Chrome", crome: "Google Chrome", karon: "Google Chrome", edge: "Microsoft Edge", explorer: "File Explorer", files: "File Explorer", "file manager": "File Explorer", calc: "Calculator" };
 export async function findApp(name) { const k = best(name, Object.keys(ALIAS), (x) => x, 0.78), n = k ? ALIAS[k] : name; const found = best(n, await appList(), (x) => x.name, 0.72); return found || Date.now() - at < 60000 ? found : best(n, await appList(true).catch(() => []), (x) => x.name, 0.72); } // Perhaps it was installed just now.
 export async function openApp(name) {
   const a = await findApp(name);
@@ -53,7 +64,8 @@ export async function openApp(name) {
   await ps(`Start-Process explorer.exe ("shell:AppsFolder\\" + $a.id)`, { id: a.id });
   return a.name;
 }
-const findWindow = async (name) => { const l = await windows(); return best(name, l, (w) => w.title.split(/ [-–—|] /).pop(), 0.75) || best(name, l, (w) => w.app, 0.75) || l.find((w) => w.title.toLowerCase().includes(name.toLowerCase())); };
+const findWindow = async (name) => pickWindow(name, await windows());
+const pickWindow = (name, l) => { return best(name, l, (w) => w.title.split(/ [-–—|] /).pop(), 0.75) || best(name, l, (w) => w.app, 0.75) || l.find((w) => w.title.toLowerCase().includes(name.toLowerCase())); };
 
 const AUDIO = `
 if (-not ('GVol' -as [type])) { Add-Type -TypeDefinition @'
@@ -75,8 +87,8 @@ const num = (v) => { const n = parseInt(v, 10); if (!Number.isFinite(n)) throw n
 const KEY = { play: 0xb3, pause: 0xb3, next: 0xb0, previous: 0xb1, stop: 0xb2 };
 
 export default [
-  { name: "open_app", desc: "Open an app on the laptop", params: { name: "app name" }, run: async ({ name }) => { const n = await openApp(name); return { say: n ? `Opening ${n}.` : `I can't find an app called ${name}.`, ok: !!n }; } },
-  { name: "close_app", desc: "Close an app's window", params: { name: "app or window name" }, run: async ({ name }) => { const w = await findWindow(name); if (!w) return { say: `${name} isn't open.` }; await win("[void][GWin]::PostMessage([IntPtr][long]$a.id, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)", { id: w.id }); return { say: `Closing ${name}.` }; } },
+  { name: "open_app", desc: "Open an app on the laptop", params: { name: "app name" }, run: async ({ name }) => { const n = await openApp(name); if (!n) { const { siteFor, openUrl } = await import("./web.js"), u = siteFor(name); if (u) { await openUrl(u); return { say: `Opening ${name}.` }; } } return { say: n ? `Opening ${n}.` : `I can't find an app called ${name}.`, ok: !!n }; } },
+  { name: "close_app", desc: "Close an app's window", params: { name: "app or window name" }, run: async ({ name }) => { const { found, missing } = meant(name, await windows()); if (!found.length) return { say: /browser/i.test(name) ? "No browser is open." : `${name} isn't open.`, ok: false }; for (const w of found) await win("[void][GWin]::PostMessage([IntPtr][long]$a.id, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)", { id: w.id }); const names = [...new Set(found.map((w) => (BROWSERS.test(w.app) ? { msedge: "Edge" }[w.app.toLowerCase()] || w.app.replace(/^./, (c) => c.toUpperCase()) : "")))].filter(Boolean); return { say: `Closing ${names.length ? names.join(" and ") : name}.${missing.length ? ` ${missing.join(" and ")} isn't open.` : ""}`, ...(found.length > 1 ? { ok: false } : {}) }; } },
   { name: "switch_app", desc: "Bring an open window to the front", params: { name: "app or window name" }, run: async ({ name }) => { const w = await findWindow(name); if (!w) return { say: `${name} isn't open.` }; await front(w.id); return { say: `Here is ${name}.` }; } },
   { name: "list_windows", desc: "List the open windows", params: {}, run: async () => { const l = await windows(); return { say: l.length ? `You have ${l.length} windows open: ${l.slice(0, 6).map((w) => w.title.split(/ [-–—|] /).pop()).join(", ")}.` : "Nothing is open.", data: l.map((w) => w.title), private: true }; } },
   { name: "show_desktop", desc: "Minimise all windows", params: {}, run: async () => { await ps("(New-Object -ComObject Shell.Application).MinimizeAll()"); return { say: "Done." }; } },
@@ -109,7 +121,8 @@ if (-not $r) { 'none' } else { "$(Wait-Op ($r.SetStateAsync($a.state)) ([Windows
   { name: "power", ask: true, desc: "Shut down, restart or sleep the laptop", params: { action: "shutdown, restart or sleep" }, confirm: (a) => `${{ shutdown: "Shut down", restart: "Restart", sleep: "Put to sleep" }[a.action] || a.action} the laptop? Save your work first.`, run: async ({ action }) => {
     if (action === "sleep") { setTimeout(() => ps("Add-Type -AssemblyName System.Windows.Forms; [void][Windows.Forms.Application]::SetSuspendState('Suspend',$false,$false)").catch(() => {}), 3000); return { say: "Good night." }; }
     if (!["shutdown", "restart"].includes(action)) return { say: "I can shut down, restart or sleep." };
-    await ps("shutdown.exe $a.f /t 15", { f: action === "restart" ? "/r" : "/s" }); return { say: "In fifteen seconds. Say cancel shutdown to stop it." }; } },
+    await ps("shutdown.exe $a.f /t 15", { f: action === "restart" ? "/r" : "/s" }); live.offAt = Date.now() + 14000; return { say: "In fifteen seconds. Say cancel shutdown to stop it." }; } },
+  { name: "hang_up", hidden: true, desc: "End a call", params: {}, run: async () => ({ say: "I can't end a call for you yet. Press the red button in WhatsApp.", hi: "कॉल मैं अभी नहीं काट सकता। WhatsApp में लाल बटन दबाइए।" }) },
   { name: "cancel_power", desc: "Cancel a shutdown or restart", params: {}, run: async () => { await ps("shutdown.exe /a"); return { say: "Cancelled." }; } },
   { name: "settings_page", desc: "Open a Windows settings page", params: { page: "display, sound, wifi, bluetooth, apps, update, battery or empty" }, run: async ({ page = "" }) => { const p = { display: "display", sound: "sound", wifi: "network-wifi", bluetooth: "bluetooth", apps: "appsfeatures", update: "windowsupdate", battery: "batterysaver" }[page] || ""; await ps("Start-Process ('ms-settings:' + $a.p)", { p }); return { say: "Opening settings." }; } },
   { name: "install_app", ask: true, desc: "Install an app with Windows' own installer", params: { name: "app name" }, confirm: (a) => `Install ${a.name} from the Windows app list?`, run: async ({ name }) => { await ps("Start-Process powershell.exe -ArgumentList '-NoExit','-NoProfile','-EncodedCommand',([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes((\"winget install --name '\" + ($a.n -replace \"'\",\"''\") + \"' --interactive\"))))", { n: name.replace(/[^\p{L}\p{N} .+_-]/gu, "") }); return { say: `I started the installer for ${name}. Check its window.` }; } },

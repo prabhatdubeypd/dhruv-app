@@ -73,13 +73,13 @@ export function makeFace(canvas, { play = false } = {}) {
   const GOLD = new THREE.Color("#ffa412"), GHOT = new THREE.Color("#ffe9b0"), BHOT = new THREE.Color("#d8f3ff"), BLUE = new THREE.Color("#22b4ff");
   const LOOKS = { gold: ["#ffa412", "#ffe9b0"], blue: ["#22b4ff", "#d8f3ff"], green: ["#27d977", "#d6ffe6"], red: ["#ff4a36", "#ffd9d0"], violet: ["#a45cff", "#ecdcff"], white: ["#dfe8ee", "#ffffff"] }; let worn = "";
 
-  const s = { shown: true, awake: false, mode: "idle", level: () => 0, bars: null, sound: null, tune: null, color: "gold", shape: "rings", clear: false, tall: 0, dance: false, look: [0, 0] };
+  const s = { shown: true, awake: false, mode: "idle", level: () => 0, bars: null, sound: null, tune: null, motion: 0.55, color: "gold", shape: "rings", clear: false, tall: 0, dance: false, look: [0, 0] };
   /* Every sound moves its own part of him. The kick makes him jump and sends a ripple over the floor, bass sways and stretches him, drums tip him,
      singing leans him, claps and strings make him nod, cymbals make him shiver, and each ring follows its own slice of the sound. */
   const mine = makeRhythm(), theirs = makeRhythm(), NONE = makeRhythm(), d = { on: 0, side: 1, hits: 0, at: 0, kick: 0, spin: 0, spun: 0, x: 0, lean: 0, nod: 0, nodV: 0, tip: 0, tipV: 0, shake: 0, pull: 0, tall: 0, wave: 0, ring: 0 }; let R = NONE, heed = 0;
   function hearing(dt, talking) {
     const src = talking ? s.sound?.() : s.tune?.(); R = src ? (talking ? mine : theirs).feed(src.f, src.hz, dt) : NONE;
-    const want = !src || calm ? 0 : talking ? 0.6 : s.dance ? 1 : 0.7; heed += (want - heed) * Math.min(1, dt * (want > heed ? 10 : 5)); uni.react.value = heed;
+    const want = !src || calm ? 0 : (talking ? 0.6 : s.dance ? 1 : 0.7) * (s.dance ? 1 : Math.min(1.15, 0.3 + s.motion * 0.7)); heed += (want - heed) * Math.min(1, dt * (want > heed ? 10 : 5)); uni.react.value = heed;
     for (let i = 0; i < 6; i++) uni.hit.value[i] = R.hit[i] * heed; const w = uni.ripple.value; for (let i = 0; i < 3; i++) w[i] = Math.min(2, w[i] + dt * 1.5); if (heed > 0.3 && !talking && R.struck & 1) { w[d.ring] = 0.1; d.ring = (d.ring + 1) % 3; }
   }
   function groove(t, dt) {
@@ -112,7 +112,7 @@ export function makeFace(canvas, { play = false } = {}) {
     id = win.requestAnimationFrame(frame);
     if (still && !s.shown) { last = t; return; } // Folded away: no drawing, no work for the graphics chip.
     if (t - last < (s.awake ? 15 : 32)) return;
-    const dt = Math.min(0.1, (t - last) / 1000) * (calm ? 0.25 : 1); last = t; uni.time.value += dt;
+    const dt = Math.min(0.1, (t - last) / 1000) * (calm ? 0.25 : 1); last = t; const mo = s.dance ? Math.max(0.8, s.motion) : s.motion; uni.time.value += dt * mo;
     const T = uni.time.value, voiceNow = s.level(), talking = voiceNow > 0 || (heed > 0.05 && R === mine && !s.tune); hearing(dt, talking); const lv = Math.max(voiceNow, (R === theirs ? R.loud * 0.28 + R.hit[0] * 0.25 + R.env[3] * 0.12 : 0) * heed), thinking = s.mode === "thinking";
     go("level", lv, 0.4); go("wake", s.awake ? 1 : 0.22, 0.06); go("think", thinking ? 1 : 0, 0.14); go("hear", s.mode === "listening" ? 1 : 0, 0.08);
     if (worn !== s.color + s.shape) { worn = s.color + s.shape; const l = LOOKS[s.color] || LOOKS.gold, b = s.color === "blue" ? LOOKS.gold : LOOKS.blue; GOLD.set(l[0]); GHOT.set(l[1]); BLUE.set(b[0]); BHOT.set(b[1]); gold.become(s.shape in SOLID ? s.shape : "rings"); }
@@ -125,7 +125,7 @@ export function makeFace(canvas, { play = false } = {}) {
     here = calm ? +s.shown : Math.max(0, Math.min(1, here + dt * (s.shown ? 1.25 : -2.2))); still = here === 0;
     gold.rings.forEach((o, i) => { const n = i % 6, slice = (R.bars[(i * 3) % 32] + R.bars[(i * 3 + 1) % 32]) * 0.5 * heed, u = o.userData; if (R.struck & (1 << n)) u.swing = (i % 2 ? 1 : -1) * R.hit[n] * heed * 0.32; else u.swing *= Math.exp(-dt * 7); o.rotation.x = u.tilt[0] + u.swing; o.rotation.y = u.tilt[1] - u.swing * 0.7; o.children[0].rotation.z += Math.abs(u.swing) * dt * 5 * (i % 2 ? 1 : -1); const k = ease((here - o.userData.late * 0.6) / 0.55); o.scale.setScalar(Math.max(0.001, k) * (1 + slice * 0.085) * (1 + pull * (0.1 + (o.userData.late / 0.07) * 0.055))); o.position.z = pull * ((o.userData.late / 0.07) % 2 ? 1 : -1) * 0.1 * (o.userData.late / 0.07) * 0.35; o.rotation.z = (1 - Math.min(1, k)) * 3.5; });
     gold.core.scale.setScalar(Math.max(0.001, ease(here / 0.4)) * (1 + pull * 0.45) * (1 - calmBody * 0.98)); gold.mouth.scale.setScalar(1 - calmBody * 0.98); gold.globe.scale.copy(gold.core.scale); glow.scale.setScalar(Math.max(0.001, ease(here / 0.3))); pad.scale.setScalar(Math.max(0.001, ease((here - 0.1) / 0.5)));
-    for (const [o, v] of gold.spin) o.rotation.z += dt * v * (1 + uni.level.value * 3 + uni.hear.value * 0.6 + uni.think.value * 4);
+    for (const [o, v] of gold.spin) o.rotation.z += dt * mo * v * (1 + uni.level.value * 1.6 + uni.hear.value * 0.4 + uni.think.value * 1.8);
     gold.g.rotation.y = Math.sin(T * 0.25) * 0.35; if (!calm) gold.g.position.y = 0.05 + Math.sin(T * 0.7) * 0.03;
     groove(t, dt); gold.g.position.x = d.x * d.on; gold.g.rotation.z = d.lean * d.on + d.tip * 0.16 + d.shake + d.wave * 0.1; gold.g.rotation.x = d.nod * 0.2; gold.g.rotation.y += d.spun * d.on; gold.g.position.y += (d.kick * 0.17 - 0.04) * d.on; gold.g.scale.setScalar(1 + d.kick * 0.09 * d.on); gold.g.scale.y *= 1 + d.tall * 0.055; gold.g.scale.x *= 1 - d.tall * 0.02; if (d.pull) pull += (d.pull - pull) * 0.3 * d.on;
     size += (want - size) * 0.16; pull += (apart - pull) * 0.09; if (Math.abs(toX - px) + Math.abs(toY - py) > 0.05) { px += (toX - px) * 0.16; py += (toY - py) * 0.16; view(); } room.scale.setScalar(size * base); if (drag == null) { turn += spinX; tilt += spinY; spinX *= 0.95; spinY *= 0.92; } tilt = Math.max(-1.3, Math.min(1.3, tilt));
