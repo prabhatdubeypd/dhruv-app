@@ -36,7 +36,7 @@ export const win = (script, args, t) => ps(WIN + script, args, t);
 /** Open windows, front first. Dhruv's own window is left out. */
 export async function windows() {
   const r = await win(`[GWin]::All() | ForEach-Object { $n=''; try { $n=(Get-Process -Id $_[2]).ProcessName } catch {}; [pscustomobject]@{ id=$_[0]; title=$_[1]; app=$n } }`);
-  return r.filter((w) => !/^Dhruv( |$)/.test(w.title) && !/^(Program Manager|Windows Input Experience|Settings Host)$/.test(w.title) && w.app !== "TextInputHost");
+  return r.filter((w) => !/^Dhruv( |$)/.test(w.title) && !/^(Program Manager|Windows Input Experience|Settings Host)$/.test(w.title) && !/^(?:TextInputHost|seelen-ui|slu-service|TranslucentTB|MyDockFinder|NexusDock|RocketDock)$/i.test(w.app)); // Docks and bars are always in front, and nobody means them.
 }
 export const front = async (id) => (await win("[GWin]::Front($a.id)", { id }))[0];
 

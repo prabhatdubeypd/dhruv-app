@@ -64,9 +64,17 @@ Claude and ChatGPT keys are paid, and an app plan such as ChatGPT Plus is not a 
 
 Say “Schedule my Instagram post for 6 pm tomorrow”, or any job in your own words. He opens the website, clicks, types and picks the file, and shows you each step. He asks before anything that posts, sends, buys or deletes. Passwords and codes stay yours. This needs a free key, and “Let it read my files, email and screen” in Settings.
 
+### Open his screens
+
+Ask “Who is Batman?” or “Tell me everything about the Taj Mahal”. See-through windows with facts and pictures open around him, and the one he is talking about lights up. Say “Open your virtual PC” for today, the weather, the news and your list. Move a window with the mouse, or with a pinch of your hand. Say “Close the screens” to clear them. In Settings, under How he looks, you can stop them from opening by themselves.
+
+### See when he is working
+
+While he reads your screen, clicks or types, an orange frame is around the screen with his name on it, and a box marks the thing he is about to use. Press Stop there, or Ctrl+Alt+S, and he stops.
+
 ### Ask about your screen
 
-Say “Which one should I buy?”, “What’s the answer to this question?” or “Read my screen”. He reads the window in front, only when you ask. The laptop reads the words by itself. If you connect the online brain and allow it to read your screen, the picture goes to that AI service, and he understands pictures too. Say “Circle this” to ask about one part.
+Say “Which one should I buy?”, “What’s the answer to this question?” or “Read my screen”. He reads the window in front, only when you ask. The laptop reads the words by itself. If you connect the online brain and allow it to read your screen, the picture goes to that AI service, and he understands pictures too. Say “Read my whole screen” for everything that can be seen on it, and “Circle this” to ask about one part.
 
 ### Open your dashboard
 
@@ -90,7 +98,7 @@ Say "Call me Boss, or sometimes Sir". In Settings, Home, you can change that and
 
 ### Give him another name
 
-Say "I'll call you Jarvis", or open Settings, Home, and type any name. He wakes to that one from then on. Names with two or more sounds work best.
+Say "I'll call you Tara", or open Settings, Home, and type any name. He wakes to that one from then on. Names with two or more sounds work best.
 
 ### Teach him a routine
 
@@ -98,7 +106,7 @@ Say "When I say movie time, open YouTube and volume 60". After that, "movie time
 
 ### Play with him
 
-Drag him anywhere on the screen. Scroll to zoom, from tiny to inside his core. Hold the right button and move to turn him, and double-click to pull him apart. Or say "go to the left corner", "get smaller" or "come back to the centre". In Settings, under How he looks, turn on hand control to do it with your hands: both hands apart makes him bigger, pinch and move turns him, an open hand stops him. Swipe for the next or previous song, thumb up or down for the volume, 🤟 to dance, ✌️ with both hands for a screenshot. Open your hand and close it, and he goes to sleep. The camera is used only while he is on the screen, and the picture never leaves your laptop.
+Drag him anywhere on the screen. Scroll to zoom, from tiny to inside his core. Hold the right button and move to turn him, and double-click to pull him apart. Or say "go to the left corner", "get smaller" or "come back to the centre". In Settings, under How he looks, turn on hand control to do it with your hands: both hands apart makes him bigger, pinch and move turns him, an open hand stops him. Swipe for the next or previous song, thumb up or down for the volume, 🤟 to dance, ✌️ with both hands for a screenshot, three fingers to play or pause, 🤙 for his screens. You can also teach him a sign of your own there: type what he should do, and show him the sign. Open your hand and close it, and he goes to sleep. The camera is used only while he is on the screen, and the picture never leaves your laptop.
 
 To call him by hand too, turn on "Wake him with your hand" there: show a fist, then open it. For this the camera and its light stay on while he waits. It closes when you lock the laptop, and you can turn it off near the clock.
 
@@ -160,7 +168,7 @@ He asks before he sends, calls, deletes, installs, clicks, types or changes a se
 
 ## Privacy
 
-Waiting for his name, speaking and memory all run on the laptop. Words that aren't for him are dropped, not saved. With an online key, your questions go to that company, and with exact hearing on, so does your voice after his name. Files, email and your screen stay on the laptop unless you allow them. Keys are locked with your Windows account. If you teach him your voice, only numbers about it are kept, on the laptop. The camera is used only for hand control, if you turn it on. He looks for a newer version on GitHub, which you can turn off.
+Waiting for his name, speaking and memory all run on the laptop. Words that aren't for him are dropped, not saved. With an online key, your questions go to that company, and with exact hearing on, so does your voice after his name. Files, email and your screen stay on the laptop unless you allow them. Keys are locked with your Windows account. If you teach him your voice, only numbers about it are kept, on the laptop. The camera is used only for hand control, if you turn it on. Of a sign you teach him, only numbers about its shape are kept, on the laptop. When you ask about a person, place or thing, its name goes to Wikipedia, which sends the facts and pictures. Names of people you saved are never sent, and you can turn this off in Settings. He looks for a newer version on GitHub, which you can turn off.
 
 ## For developers
 

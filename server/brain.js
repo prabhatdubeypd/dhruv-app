@@ -73,6 +73,7 @@ const tiredUntil = {};
 /** A small free model sometimes gets stuck and says one word again and again, mostly in Hindi. That is never read out. */
 export const babble = (t) => /(?:^|\s)(\S+)(?:\s+\1){4,}(?=\s|$)/u.test(t);
 /** Which spare brains can answer now, in order. */
+export const hasSpare = () => settings().brain !== "local" && spares().length > 0;
 function spares() { const g = spareKey(); return [hasSecret("openrouterKey") && { ...FREE, name: "OpenRouter", key: "openrouterKey", how: "chat", free: true }, g && { ...SPARE, name: "Gemini", key: g, how: "chat" }].filter((x) => x && !(tiredUntil[x.name] > Date.now())); }
 const freeExtras = (to, model) => (to.free ? { reasoning: { effort: "low" }, ...(model === to.model ? { models: to.models } : {}) } : {});
 const rest = (to, r) => { const d = +r.headers.get("retry-after"); tiredUntil[to.name] = Date.now() + Math.min(3600, d || 300) * 1000; };

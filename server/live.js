@@ -15,6 +15,7 @@ export const live = {
   limits: {},              // How much of today's free amount each model has left.
   dancing: false,          // Moving to the music, until told to stop.
   controls: null,          // The buttons and boxes he saw last during a job, by number.
+  lang: "en",              // The language the user last spoke.
   again: false,            // A question about the look he already has, so he must not take a new one.
   piece: null,             // The part of the screen the user circled: { text, img, at }. Kept for a few minutes, never saved.
   update: null,            // A newer version, once he has found one.

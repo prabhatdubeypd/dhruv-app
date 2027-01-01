@@ -3,22 +3,24 @@ import { commands, rule, isYes, isNo, isSleep, agrees, trust, unsureOff, isStop,
 import { addTalk as save, recentTalk, recall, log, settings, setSetting, all, run } from "./store.js";
 import { live, modeText } from "./live.js";
 import { norm } from "./match.js";
-import { think, honest, translate } from "./brain.js";
+import { think, honest, translate, onlineReady, hasSpare } from "./brain.js";
 import { runJob, LOOK } from "./jobs.js";
 import { langOf, inHindi } from "./hindi.js";
 import { addressed, another, hmm } from "./manner.js";
 import { refused } from "./apps.js";
 import { stepWords } from "./jobs.js";
+import { showWork, endWork, keepFrame } from "./control.js";
+import { wallAbout, closeWall, topicOf, mayShow } from "./skills/wall.js";
 import { last, routine as findRoutine } from "./skills/extra.js";
 
 /* What a guest may use: nothing that shows messages, files, plans or memory. */
 /** What he can't do without, and how he asks for it. */
 const Q = (k, en, hi) => [k, en, hi], SITE = Q("site", "Which site?", "कौन सी साइट?");
 const NEEDS = { remind: Q("text", "What should I remind you about?", "क्या याद दिलाऊँ?"), note: Q("text", "What should I note down?", "क्या नोट करूँ?"), todo: Q("text", "What should I add to your list?", "लिस्ट में क्या जोड़ूँ?"), remember: Q("fact", "What should I remember?", "क्या याद रखूँ?"), shopping_add: Q("items", "What should I add to the shopping list?", "शॉपिंग लिस्ट में क्या जोड़ूँ?"), client_add: Q("details", "Tell me the client's name and the work.", "क्लाइंट का नाम और काम बताइए।"), world_clock: Q("city", "Which city?", "कौन सा शहर?"), detail_save: Q("what", "Which detail should I save?", "कौन सी जानकारी सेव करूँ?"), attend: Q("subject", "Which subject?", "कौन सा विषय?"), timetable_read: Q("file", "Which file has your timetable?", "टाइमटेबल किस फ़ाइल में है?"), web_search: Q("query", "What should I search for?", "क्या खोजूँ?"), whatsapp_send: Q("to", "Who should I send it to?", "किसे भेजूँ?"), whatsapp_call: Q("to", "Who should I call?", "किसे कॉल करूँ?"), email_send: Q("to", "Who should I write to?", "किसे लिखूँ?"), sum: Q("a", "Which numbers?", "कौन से नंबर?"), qr_make: Q("text", "What should the code open?", "कोड से क्या खुले?"), site_check: SITE, site_expiry: SITE, price_watch: SITE, open_site: SITE };
-const GUEST = /^(?:small_talk|OPEN|open_site|web_search|play|play_result|search_here|media|set_volume|get_volume|mute|set_brightness|time|world_clock|weather|news|sum|convert|chance|timer|stopwatch|cricket|word_of_day|relax|game|practice|look_up|look_change|dance|place|talk_style|subtitles|say_again|video|show_desktop|battery|lock_laptop|guest_mode|internet_check|hands|health)$/;
+const GUEST = /^(?:small_talk|show_about|my_screens|close_screens|OPEN|open_site|web_search|play|play_result|search_here|media|set_volume|get_volume|mute|set_brightness|time|world_clock|weather|news|sum|convert|chance|timer|stopwatch|cricket|word_of_day|relax|game|practice|look_up|look_change|dance|place|talk_style|subtitles|say_again|video|show_desktop|battery|lock_laptop|guest_mode|internet_check|hands|health)$/;
 const ALWAYS = /^(?:game|practice|set_volume|mute|talk_style|subtitles|say_again|guest_mode|dance)$/, ANSWERS = /^(?:small_talk|sum|time|cricket|relax|look_change|shopping|correct|birthday_add|dates|date_add|idea|draft|video|habit|class_add|spend|spending|source|OPEN|web_search|remember|personality)$/;
 const ABOUT = /\b(?:this|these|that|those|it|its|which|answer|one|here|ye|yeh|is|isme|iska|isko|inme)\b|ये|यह|इस|इन|कौन/i;
-const SOURCE = { ask_screen: "the window you had open", circle: "the part of the screen you marked", look_up: "the web, just now", weather: "Open-Meteo, a weather service", news: "Google News", cricket: "Cricinfo", read_file: "your own file", read_page: "that web page", email_read: "your email", email_check: "your email", convert: "today's exchange rates", site_check: "the website itself", past_talk: "our old talks", what_you_know: "what you told me" };
+const SOURCE = { show_about: "Wikipedia", ask_screen: "the window you had open", circle: "the part of the screen you marked", look_up: "the web, just now", weather: "Open-Meteo, a weather service", news: "Google News", cricket: "Cricinfo", read_file: "your own file", read_page: "that web page", email_read: "your email", email_check: "your email", convert: "today's exchange rates", site_check: "the website itself", past_talk: "our old talks", what_you_know: "what you told me" };
 /** One Dhruv. `send` tells the screen what is happening. */
 export function makeAgent(send) {
   /** Hands over each sentence as soon as the laptop AI finishes it, so he starts talking early. */
@@ -68,12 +70,12 @@ export function makeAgent(send) {
     return perform(s, a).catch(which);
   }
   async function perform(s, a) {
-    if (s.light) send({ type: "light", what: s.light, on: true });
+    if (s.light) send({ type: "light", what: s.light, on: true }); const work = s.light === "screen" && s.name !== "circle"; if (work) { if (job) keepFrame(true); showWork(job ? stepWords({ tool: s.name, args: a }) : "", /^(?:read_screen|see_screen|ask_screen|look_window)$/.test(s.name)); }
     const shown = Object.entries(a).filter(([, v]) => typeof v !== "object").map(([, v]) => v).join(", ");
     const back = await snapshot(s, a);
     try { const r = await s.run(a); back?.(r); live.source = SOURCE[s.name] || live.source; if (s.name === "OPEN") seeOpen(a.name); if (r.changed) send({ type: "changed" }); log(s.name, shown, r.say || "done"); return r; }
     catch (e) { log(s.name, shown, `failed: ${e.message}`); throw e; }
-    finally { if (s.light) send({ type: "light", what: s.light, on: false }); }
+    finally { if (s.light) send({ type: "light", what: s.light, on: false }); if (work) endWork(); }
   }
   let job = null;
   /** Runs in the background, so he can still be talked to meanwhile. */
@@ -85,7 +87,7 @@ export function makeAgent(send) {
     const list = [], onStep = (c, how) => { const text = stepWords(c); if (how === "now" || how === "ask") { if (list.at(-1)?.text === text) list.at(-1).how = how; else list.push({ text, how }); } else if (list.length) list.at(-1).how = how; send({ type: "card", card: { kind: "job", title: goal.slice(0, 120), items: list.slice(-9) } }); };
     try { const t = await runJob({ goal, lang: l, signal: me.signal, act, perform, ask, question, onStep }); if (t && !me.signal.aborted) say(t, { bell: true }); }
     catch (e) { if (!me.signal.aborted) { log("job", goal, `failed: ${e.message}`); await tell(`I couldn't finish that. ${e.message}.`, { failed: true }, true); } }
-    finally { if (job === me) job = null; send({ type: "job", on: false }); }
+    finally { if (job === me) { job = null; keepFrame(false); } send({ type: "job", on: false }); }
   }
   /** Remembers how things were, so the last action can be taken back. */
   async function snapshot(s, a) {
@@ -119,6 +121,8 @@ export function makeAgent(send) {
     if (said.length || !again) { if (own) say(priv ? own : addressed(own, 0.25)); else await tell(said.join(" ") || "Done.", {}, priv); }
     return again ? api.handle(again, true) : undefined;
   }
+  /** Without a smart brain, Wikipedia answers. */
+  const about = async (topic) => { const r = await SKILLS.get("show_about").run({ topic }); if (!r.outside) return false; log("show_about", topic, "done"); live.source = "Wikipedia"; await (lang === "hi" && r.hi ? say(r.hi) : tell(r.say)); return true; };
   async function explain(text, r) {
     const out = await think({ text: `${text}\nUse the data to answer in two or three short sentences.`, memory: { facts: [], old: [] }, recent: [], lang, data: r.data, private: r.private, signal: stop.signal });
     return out.say || "I couldn't make sense of it.";
@@ -140,7 +144,7 @@ export function makeAgent(send) {
     /** Only thinking so far. Nothing has been done yet, so it can still be dropped when more words arrive. */
     get thinking() { return thinking > 0 && thinking === turn; },
     forget() { stop.abort(); stop = new AbortController(); turn++; thinking = 0; },
-    halt() { live.mode = null; if (live.dancing) { live.dancing = false; live.page({ type: "dance", on: false }); } job?.abort(); job = null; stop.abort(); stop = new AbortController(); turn++; drop(); send({ type: "quiet" }); },
+    halt() { live.mode = null; if (live.dancing) { live.dancing = false; live.page({ type: "dance", on: false }); } job?.abort(); job = null; keepFrame(false); stop.abort(); stop = new AbortController(); turn++; drop(); send({ type: "quiet" }); },
     /** Something the user planned earlier. It was agreed then, so it isn't asked again. */
     async auto(text, agreed = false) {
       const list = commands(text) || findRoutine(text)?.[1].map(rule).filter(Boolean); if (!list) { if (agreed && !job && !settings().guest) startJob(text); return null; }
@@ -165,7 +169,7 @@ export function makeAgent(send) {
           else drop();
           if (!p.done && isNo(text)) { log(p.skill.name, "", "you said no"); return tell("Okay, I won't."); }
         }
-        lang = langOf(text, lang);
+        lang = live.lang = langOf(text, lang);
         if (!hidden && isSleep(text)) { addTalk("you", text); return tell("Call me when you need me."); } // Him, not the laptop.
         const c = choice; choice = null; const who = c && c.until > Date.now() && !isNo(text) ? picked(text, c.names) : null;
         if (who) { addTalk("you", text); send({ type: "state", state: "thinking" }); return await steps([{ tool: c.tool, args: { ...c.args, to: who } }], text); }
@@ -181,6 +185,8 @@ export function makeAgent(send) {
         const own = !guest && !playing && Object.entries(settings().mySkills).find(([k]) => norm(k) === norm(text)); if (own) { if (job) return tell("I'm still busy with the last job. Say stop to end it."); startJob(own[1]); return tell("Working on it. I'll tell you when it's ready."); }
         // A question right after circling something is about that.
         if (live.piece && Date.now() - live.piece.at < 12e4 && !guest && !playing && ABOUT.test(text)) { live.again = true; try { return await steps([{ tool: "ask_screen", args: { question: text } }], text); } finally { live.again = false; } }
+        /* A question about something well known also opens his screens. He does not wait for them, unless he has no smart brain: then they are his answer. */
+        const topic = !playing && !hidden ? topicOf(text) : ""; if (topic && mayShow(topic)) { if (!onlineReady() && !hasSpare()) { const r = await about(topic).catch((e) => tell(e.message).then(() => true)); if (r || mine !== turn) return; } else wallAbout(topic).catch(() => {}); }
         const voice = aloud(mine);
         thinking = mine; const slow = setTimeout(() => { if (mine === turn) send({ type: "hmm", text: hmm(lang) }); }, 1500), r = await think({ text, lang, memory, recent, signal: stop.signal, allowTools: !playing && !guest, onText: voice.onText }).finally(() => { clearTimeout(slow); if (thinking === mine) thinking = 0; });
         if (mine !== turn) return;

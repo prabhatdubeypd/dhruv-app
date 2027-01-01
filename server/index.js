@@ -69,7 +69,9 @@ server.on("upgrade", (req, sock, head) => {
 });
 
 /** Hand signs that do something on the laptop. */
-const SIGNS = { up: ["set_volume", { level: "+6" }, "Louder"], down: ["set_volume", { level: "-6" }, "Quieter"], next: ["media", { action: "next" }, "Next"], previous: ["media", { action: "previous" }, "Previous"], photo: ["screenshot", {}, ""], dance: ["dance"] };
+const SIGNS = { up: ["set_volume", { level: "+6" }, "Louder"], down: ["set_volume", { level: "-6" }, "Quieter"], next: ["media", { action: "next" }, "Next"], previous: ["media", { action: "previous" }, "Previous"], photo: ["screenshot", {}, ""], dance: ["dance"], pause: ["media", { action: "pause" }, "Play or pause"], screens: ["my_screens", {}, ""] };
+/* Getting ready for later steps aside while he has something to say, or his first words would come late. */
+let talking = 0, talked = 0; const calm = async () => { while (talking || Date.now() - talked < 1200) await new Promise((r) => setTimeout(r, 150)); };
 const HELLO = ["I'm here.", "Yes?", "Listening.", "Go ahead."];
 learn(settings().nameHeard);
 let live = null, greet = !!process.env.DHRUV_GREET, greetReady = Promise.resolve();
@@ -83,17 +85,17 @@ wss.on("connection", (ws, req) => {
   /* Every sentence he is saying, with when it will have been heard, so "go on" can pick up where he was cut off. */
   let plays = [], heardBy = 0;
   const cut = () => { const t = plays.filter((x) => x.end > Date.now()).map((x) => x.p).join(" "); plays = []; heardBy = 0; if (t.length > 25) last.unsaid = t; utter++; };
-  const aloud = (text, whole = false) => { const n = utter, mine = pieces(text, whole).map((p) => ({ p, end: Infinity })); plays = [...plays.filter((x) => x.end > Date.now()), ...mine]; if (text.length > 30) last.unsaid = ""; voice = voice.then(async () => {
+  const aloud = (text, whole = false) => { const n = utter, mine = pieces(text, whole).map((p) => ({ p, end: Infinity })); plays = [...plays.filter((x) => x.end > Date.now()), ...mine]; if (text.length > 30) last.unsaid = ""; talking++; voice = voice.then(async () => {
     if (!voiceReady()) return;
     for (let i = 0; L.holding && n === utter && i < 200; i++) await new Promise((r) => setTimeout(r, 60)); // You are still talking, so he waits.
     if (n !== utter) return; L.saying = text;
     /* Only in his first minute, while the laptop is still starting: a voice can take longer to make than to hear. Then he waits a little before he starts, instead of stopping between the words. */
     const go = (a, x, soft) => { const h = Buffer.alloc(4); h.writeUInt32LE(a.rate); send({ type: "piece", text: x.p }); const pcm = Int16Array.from(a.samples, (v) => Math.max(-1, Math.min(1, v * soft)) * 32767); ws.send(Buffer.concat([h, Buffer.from(pcm.buffer)])); x.end = heardBy = Math.max(heardBy, Date.now()) + (a.samples.length / a.rate) * 1000; };
     let held = [], work = 0, sound = 0;
-    for (const [i, x] of mine.entries()) { if (n !== utter) return; const q = quietly(); if (q === "silent") { send({ type: "quietly" }); break; } const t = Date.now(), a = await speak(x.p, i === 0); if (n !== utter || ws.readyState !== 1) return; work += Date.now() - t; const long = a.samples.length / a.rate; sound += long; held.push([a, x, q === "soft" ? 0.4 : 1]);
+    for (const [i, x] of mine.entries()) { if (n !== utter) return; const q = quietly(); if (q === "silent") { send({ type: "quietly" }); break; } const t = Date.now(), a = await speak(x.p, i === 0 || held.length > 0); if (n !== utter || ws.readyState !== 1) return; work += Date.now() - t; const long = a.samples.length / a.rate; sound += long; held.push([a, x, q === "soft" ? 0.4 : 1]);
       const ready = Math.max(0, heardBy - Date.now()) / 1000 + held.reduce((s, [b]) => s + b.samples.length / b.rate, 0); if (process.uptime() < 90 && held.length < 3 && !enough(ready, work / 1000 / Math.max(0.2, sound), mine[i + 1]?.p)) continue; for (const h of held) go(...h); held = []; }
     send({ type: "said" });
-  }).catch((e) => console.error("voice:", e.message)); };
+  }).catch((e) => console.error("voice:", e.message)).finally(() => { talking--; talked = Date.now(); }); };
   const quietly = () => (quietNow() ? settings().quietHow : "");
   const agent = makeAgent((m) => { if (m.type === "hmm") return aloud(m.text); if (m.type === "changed") return state(); if (m.type === "say" && now.tape && !m.bell) send({ type: "tape", on: now.tape.kind }); send(m); if (m.type === "say") { L.stay(m.asking ? 60000 : 14000); if (!m.spoken) aloud(m.text); } if (m.type === "part") aloud(m.text); if (m.type === "quiet") cut(); });
   const hushVoice = () => { cut(); send({ type: "quiet" }); };
@@ -172,6 +174,7 @@ wss.on("connection", (ws, req) => {
       else if (m.type === "forgetName") { setSetting("nameHeard", []); learn([]); state(); }
       else if (m.type === "wake") { if (m.by === "hand") { if (L.awake) return; console.log(`${new Date().toLocaleString("en-IN")} opened by a hand sign`); } hello(); }
       else if (m.type === "rest") { if (now.dancing) await SKILLS.get("dance").run({ on: "false" }); L.away(); }
+      else if (m.type === "mySign") { const s = settings().mySigns.find((x) => x.name === m.name && !x.as); if (!s || guest()) return; L.stay(); await agent.handle(s.name); lists(); } // As if the user had said it, so what asks for a yes still asks.
       else if (m.type === "sign") { const s = SIGNS[m.what]; if (!s || refused(s[0]) || (guest() && s[0] === "screenshot")) return; L.stay(); const r = await SKILLS.get(s[0]).run(s[0] === "dance" ? { on: String(!now.dancing) } : s[1]); send({ type: "error", text: s[2] || r.say || "" }); }
       else if (m.type === "mic" && !m.on) L.reset();
       else if (m.type === "callMe" && !String(m.name || "").trim()) { setSetting("callMe", ""); state(); }
@@ -225,10 +228,10 @@ server.listen(PORT, "127.0.0.1", async () => {
   // The ones he needs first. The spare ears load when they are needed.
   /* The greeting is made first and whole, before the other things that keep a starting laptop busy. */
   if (greet && voiceReady()) { greetReady = (async () => { for (const p of pieces(greeting(), true)) await speak(p); })().catch(() => {}); await greetReady; }
-  await Promise.allSettled([earsReady() && warmEars(false), voiceReady() && warmVoice().then(async () => { for (const t of HELLO) await speak(t, false); for (const t of HELLO) await speak(inHindi(t).text, false); })]);
+  await Promise.allSettled([earsReady() && warmEars(false), voiceReady() && warmVoice().then(async () => { for (const t of HELLO) { await calm(); await speak(t, false); } for (const t of HELLO) { await calm(); await speak(inHindi(t).text, false); } })]);
   console.log("Listening.");
-  if (voiceReady()) for (const n of titles().slice(0, 2)) for (const t of HELLO) await speak(`${t.slice(0, -1)}, ${/^(?:sir|madam|boss)$/i.test(n) ? n.toLowerCase() : n}${t.at(-1)}`, false).catch(() => {});
-  if (!earsOnline() && earsReady()) await warmEars();
+  if (voiceReady()) for (const n of titles().slice(0, 2)) for (const t of HELLO) { await calm(); await speak(`${t.slice(0, -1)}, ${/^(?:sir|madam|boss)$/i.test(n) ? n.toLowerCase() : n}${t.at(-1)}`, false).catch(() => {}); }
+  if (!earsOnline() && earsReady()) { await calm(); await warmEars(); }
   if (!onlineReady()) await Promise.resolve(warm()).catch((e) => console.error("laptop AI:", e.message));
   appList().catch(() => {}); console.log("Ready.");
 });

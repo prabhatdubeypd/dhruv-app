@@ -143,12 +143,14 @@ function voice(lang) {
 /* The natural voice speaks both languages with one throat, so he stays the same person in Hindi and English. */
 const natural = () => (made.natural ??= (async () => {
   const { OfflineTts } = require("sherpa-onnx-node"), d = join(M, NATURAL), f = (x) => join(d, x);
-  return OfflineTts.createAsync({ model: { supertonic: { durationPredictor: f("duration_predictor.int8.onnx"), textEncoder: f("text_encoder.int8.onnx"), vectorEstimator: f("vector_estimator.int8.onnx"), vocoder: f("vocoder.int8.onnx"), ttsJson: f("tts.json"), unicodeIndexer: f("unicode_indexer.bin"), voiceStyle: f("voice.bin") }, numThreads: threads, provider: "cpu", debug: 0 }, maxNumSentences: 1 });
+  return OfflineTts.createAsync({ model: { supertonic: { durationPredictor: f("duration_predictor.int8.onnx"), textEncoder: f("text_encoder.int8.onnx"), vectorEstimator: f("vector_estimator.int8.onnx"), vocoder: f("vocoder.int8.onnx"), ttsJson: f("tts.json"), unicodeIndexer: f("unicode_indexer.bin"), voiceStyle: f("voice.bin") }, numThreads: 2, provider: "cpu", debug: 0 }, maxNumSentences: 1 });
 })());
 const useNatural = () => has(NATURAL) && (settings().voice === "natural" || !readdirSync(M).some((d) => d.startsWith("vits-piper-en")));
 export const warmVoice = () => (useNatural() ? natural() : voice("en"));
+/* A very long sentence is cut at a comma or a joining word. While one piece is being made nothing else can be, so a new question would have to wait for it. */
+const shorter = (s) => { if (s.length <= 120) return [s]; let at = -1; for (const m of s.matchAll(/, |(?<=[^,]) (?=(?:and|which|who|while|but|because|where|और|जो|लेकिन) )/g)) { const i = m.index + (m[0][0] === "," ? 1 : 0); if (i > 35 && s.length - i > 25 && (at < 0 || Math.abs(i - 85) < Math.abs(at - 85))) at = i; } return at < 0 ? [s] : [s.slice(0, at), ...shorter(s.slice(at).trim())]; };
 /** Splits long answers so the first words come quickly. */
-export const pieces = (t, whole = false) => ((!whole ? t.replace(/^([^,.!?।]{8,60},) /, "$1\u0001") : t).split("\u0001").flatMap((x) => x.match(/[^.!?।]+[.!?।]*/g) || [x])).reduce((a, s) => { if (a.length > 1 && !s.startsWith("\n") && (a.at(-1) + s).length < 60) a[a.length - 1] += s; else a.push(s); return a; }, []).map((s) => s.trim()).filter((s) => /[\p{L}\p{N}]/u.test(s));
+export const pieces = (t, whole = false) => ((!whole ? t.replace(/^(?:([^,.!?।]{8,60},)|([^,.!?।]{16,60}?)(?= (?:who|which|that|because|known as|where|जो|जिस|क्योंकि) [^.!?।]{24})) /, "$1$2\u0001") : t).split("\u0001").flatMap((x) => x.match(/[^.!?।]+[.!?।]*/g) || [x])).reduce((a, s) => { if (a.length > 1 && !s.startsWith("\n") && (a.at(-1) + s).length < 60) a[a.length - 1] += s; else a.push(s); return a; }, []).flatMap((s) => (whole ? [s] : shorter(s.trim()))).map((s) => s.trim()).filter((s) => /[\p{L}\p{N}]/u.test(s));
 /** Is there enough sound ready to start, or would he stop in the middle of a sentence to make the rest? `pace` is seconds of work for one second of sound. */
 export const enough = (ready, pace, next) => !next || pace * next.length * 0.065 <= ready;
 const said = new Map(); // Short things he says often are kept, so they come out at once.

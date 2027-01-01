@@ -9,7 +9,7 @@ const TOOLS = ["look_up", "read_page", "weather", "news", "play", "open_site", "
 const ASK = { name: "ask_user", desc: "Ask the user one short question when you truly need something only they know, or need them to sign in. You get their answer", params: { question: "one short question" } };
 export const LOOK = new Set(["look_up", "read_page", "weather", "news", "find_file", "read_file", "make_file", "email_check", "email_read", "note", "todos", "calendar", "read_screen", "look_window", "see_screen", "scroll", "draft", "git_status", "switch_app"]);
 const HANDS = new Set(["click", "type_text", "press_key", "use_item", "type_into"]);
-const RISKY = /send|delete|remove|erase|buy|pay|order|check ?out|purchase|confirm|submit|post|publish|share|transfer|install|sign ?(?:out|in|up)|log ?(?:out|in)|subscribe|accept|agree|allow|approve|grant|book|reserve|reply|forward|save changes|schedule|apply|publish|update|change|turn (?:on|off)|connect|link account|unfollow|follow|block|cancel (?:plan|order|subscription)|start trial|upgrade|भेज|हटा|खरीद/i;
+export const RISKY = /send|delete|remove|erase|buy|pay|order|check ?out|purchase|confirm|submit|post|publish|share|transfer|install|sign ?(?:out|in|up)|log ?(?:out|in)|subscribe|accept|agree|allow|approve|grant|book|reserve|reply|forward|save changes|schedule|apply|publish|update|change|turn (?:on|off)|connect|link account|unfollow|follow|block|cancel (?:plan|order|subscription)|start trial|upgrade|भेज|हटा|खरीद/i;
 /* Buttons that only open an empty page to write on. */
 const OPENS = /^(?:create|new|add|write|start)(?: a| new)? (?:post|story|reel|draft|document|design|sheet|event)$/i;
 const CAREFUL = /whats ?app|mail|outlook|telegram|messenger|instagram|slack|teams|discord|pay|bank|checkout|cart|upi|wallet|settings/i;
@@ -22,6 +22,7 @@ export const stepWords = ({ tool, args: a = {} }) => { const n = live.controls?.
 /** Whether a click or key may go ahead inside a window the user already said yes to. */
 export const harmless = (tool, a) => {
   const where = `${a.w?.title} ${a.w?.app}`;
+  if (a.e?.t === "Seen") return false; // Words read from a picture can be wrong, so the user looks first.
   if (tool === "click" || tool === "use_item") return OPENS.test(a.name.trim()) || !RISKY.test(a.name) && !/^(?:ok|yes|continue|next|done)$/i.test(a.name.trim());
   if (tool === "press_key") return !/^(?:enter|save|paste)$/i.test(a.key) || (/^enter$/i.test(a.key) && !CAREFUL.test(where));
   return true;

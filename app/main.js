@@ -6,6 +6,7 @@ import { createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync }
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeWatch } from "./watch.js";
+import { makeControl } from "./control.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url)), DATA = process.env.DHRUV_DATA || (app.isPackaged ? join(app.getPath("appData"), "Dhruv") : join(ROOT, "data"));
 const MODELS = process.env.DHRUV_MODELS || (app.isPackaged ? join(process.env.LOCALAPPDATA, "Dhruv", "models") : join(ROOT, "models"));
@@ -101,6 +102,8 @@ ipcMain.handle("area", async (e, r) => {
 /* While he looks at a window for the user, he is left out of the picture. On the screen nothing changes. */
 let unseen; ipcMain.handle("unseen", (e, on) => { if (e.sender !== win?.webContents) return; clearTimeout(unseen); win.setContentProtection(on); if (on) unseen = setTimeout(() => win?.setContentProtection(false), 9000); });
 let cam = false; ipcMain.on("camera", (e, on) => { if (e.sender === win?.webContents) { cam = !!on; menu(); } }); // The camera is refused unless hand control is on.
+/* The orange frame while he uses the laptop. */
+const control = makeControl({ root: ROOT, halt: () => win?.webContents.send("halt") }); ipcMain.on("control", (e, m) => { if (e.sender === win?.webContents) control.show(m); });
 ipcMain.on("mic", (e, on) => { mic = !!on; menu(); });
 /* Opened by hand, he shows himself first. Started with Windows, he only listens. */
 let music = false; ipcMain.on("dance", (e, on) => { if (e.sender === win?.webContents) music = !!on; });

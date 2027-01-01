@@ -36,7 +36,7 @@ export const close = () => { cache.clear(); db.close(); };
 
 export const DEFAULTS = {
   saveTalk: true, brain: "auto", monthlyLimit: 2, ollamaModel: "", onlineReadsPrivate: false, city: "", hearing: "laptop", geminiEars: false, nameHeard: [], subtitles: false, voice: "natural", clap: true, whistle: true, botName: "Dhruv", callMe: "", speaker: 6,
-  fixes: {}, pace: 1, talk: "normal", mood: "calm", musicApp: "", quietFrom: "", quietTo: "", quietHow: "soft", onlyMe: false, clipHistory: false, breaks: 0, guest: false, sites: [], setups: {}, mySkills: {}, templateFolder: "", off: [], business: "", homeUrl: "", look: "gold", shape: "rings", dance: false, motion: 0.55, handSigns: false, handWake: false, noAsk: [], subSize: "normal", subPlace: "bottom", updates: true,
+  fixes: {}, pace: 1, talk: "normal", mood: "calm", musicApp: "", quietFrom: "", quietTo: "", quietHow: "soft", onlyMe: false, clipHistory: false, breaks: 0, guest: false, sites: [], setups: {}, mySkills: {}, templateFolder: "", off: [], business: "", homeUrl: "", look: "gold", shape: "rings", dance: false, motion: 0.55, handSigns: false, handWake: false, noAsk: [], subSize: "normal", subPlace: "bottom", updates: true, screens: true, mySigns: [],
   onlineUrl: "", onlineModel: "", thinker: "", thinkerModel: "", thinkFor: "all", emailUser: "", imapHost: "imap.gmail.com", smtpHost: "smtp.gmail.com",
   browser: "", routines: { "work mode": ["open visual studio code", "open brave", "open spotify"] },
 };

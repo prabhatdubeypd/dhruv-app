@@ -36,7 +36,7 @@ const RULES = [
   R("(?:search|google)(?: for)?(?: on| in)? google(?: for)? (.+)|google (?:pe|par) (?:search|sarch)(?: karo| kar do)? (.+)", "web_search", (g) => ({ query: g(1) || g(2) })), R("(?:search|look) (?:for )?(.+?) for me", "web_search", (g) => ({ query: g(1) })),
   R("(?:(?:whats|what is|calculate|how much is) )?(\\d+(?:\\.\\d+)?) ?([+*/×÷-]) ?(\\d+(?:\\.\\d+)?)", "sum", (g, l) => ({ a: l(1), op: l(2), b: l(3) })),
   ...rules(R, { DO, TELL, HAI }),
-  R(`(?:from now on )?(?:i(?:'ll| will| want to| would like to|'d like to)|can i|let me) (?:call|name) you (.+?)(?: from now on)?|(?:change|set) your name to (.+)|(?:your (?:new )?name is(?: now)?|call yourself|rename yourself(?: to)?|you are now) (?!what\\b)(.+)|main? ${SAY_ME} (.+?) (?:bulaunga|bulaungi|bulaoonga|kahunga|kahungi|bolunga|bolungi)|(?:tumhara|apka|aapka|tera) (?:naya )?na+m (?:ab se |ab |aj se )?(?!kya\\b)(.+?) (?:hai|hoga|rahega|rakh(?:ta|ti)? ?(?:do|raha|rahi|hun|hoon|dete hain)?.*)`, "rename_me", (g) => ({ name: g(1) || g(2) || g(3) || g(4) || g(5) })),
+  R(`(?:from now on )?(?:i(?:'ll| will| want to| would like to|'d like to)|can i|let me) (?:call|name) you (.+?)(?: from now on)?|(?:change|set) your name to (.+)|(?:your (?:new )?name is(?: now)?|call yourself|rename yourself(?: to)?|you are now) (?!what\\b)(.+)|main? ${SAY_ME} (.+?) (?:bulaunga|bulaungi|bulaoonga|kahunga|kahungi|bolunga|bolungi)|(?:tumhara|apka|aapka|tera) (?:naya )?na+m (?:ab se |ab |aj se )?(?!kya\\b)(.+?) (?:hai|hoga|rahega|rakh(?:ta|ti)? ?(?:do|raha|rahi|hun|hoon|dete hain)?.*)`, "rename_me", (g) => ({ name: (g(1) || g(2) || g(3) || g(4) || g(5)).replace(/(?: (?:from|now|on|today|onwards?))+$/i, "") })),
   R("(?:please |from now on |you can |just )*(?:call|address) me (?:as )?(?!when|later|back|if|at\\b|in\\b|on\\b|a\\b|an\\b|tomorrow|now)(.{2,60})|(?:ap |tum |tu )?(?:mujhe|mujhko) (.{2,60}?) (?:bulao|bulaya karo|bulaiye|kaho|kaha karo|kah kar bulao|keh kar bulao)", "call_me", (g) => ({ names: g(1) || g(2) })),
   R("(?:go on|carry on|continue|keep going|and then what)|(?:haan |ha )?(?:age|aage) (?:bolo|batao|bolte raho|bataiye|boliye)|(?:bolte raho|jari rakho)", "go_on"),
   R("(?:when|whenever|if) i say (.+?),? (?:then |you should |you |please )*((?:open|close|play|set|turn|start|mute|unmute|take|show|tell|read|put|volume|brightness|lock|pause|focus|remind|minimi[sz]e|maximi[sz]e|check|good|whats|what|how) ?.*)|(?:jab )?main? (.+?) (?:bolun|bolu|kahun|kahu) (?:to|tab) (.+)", "routine_add", (g) => ({ name: g(1) || g(3), steps: g(2) || g(4) })),
@@ -210,7 +210,7 @@ function sounded(t) {
 }
 /* A name the user chose. Its spelling may come back a little different, so close ones count. */
 let mine = "", mineRe = null;
-export const nameIs = (n) => { mine = n === "Dhruv" ? "" : norm(n); mineRe = mine && new RegExp(`(^| )${mine}(?= |$)`, "g"); };
+export const nameIs = (n) => { mine = n === "Dhruv" ? "" : norm(n); mineRe = mine && new RegExp(`(^| )${mine.replace(/aa+/g, "a")}(?= |$)`, "g"); };
 const near = (a) => { const b = mine.replace(/ /g, ""); if (a === b) return true; if (a[0] !== b[0] && !(b.length > 5)) return false; const n = 1 - lev(a, b) / Math.max(a.length, b.length), s = sound(a); return (b.length > 4 && n >= 0.75) || (s.length > 2 && s === sound(b) && n >= 0.5); };
 function ownWake(text) {
   const x = sounded(text), lead = x.s.match(new RegExp(`^${CALL}`))[0].length, w = x.s.slice(lead).split(" "), n = mine.split(" ").length, words = clean(text).split(" ");

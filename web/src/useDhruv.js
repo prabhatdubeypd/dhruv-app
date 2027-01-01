@@ -7,7 +7,7 @@ export const shell = window.dhruvApp;
 const KEY = document.querySelector('meta[name="dhruv-key"]').content;
 /** The line to Dhruv on this laptop: words, microphone and voice. */
 export function useDhruv() {
-  const [s, set] = useState({ on: false, awake: false, mode: "idle", said: "", heard: "", ask: null, info: null, lists: null, mic: false, speaking: false, lights: {}, note: "", typed: false, tape: "", health: null, tab: null, place: null, board: null, unsaved: null, card: null, circle: null, dust: false, now: "", dancing: false, forced: false });
+  const [s, set] = useState({ on: false, awake: false, mode: "idle", said: "", heard: "", ask: null, info: null, lists: null, mic: false, speaking: false, lights: {}, note: "", typed: false, tape: "", health: null, tab: null, place: null, board: null, unsaved: null, card: null, circle: null, dust: false, now: "", dancing: false, forced: false, wall: null });
   const up = useCallback((x) => set((o) => ({ ...o, ...(typeof x === "function" ? x(o) : x) })), []);
   const ws = useRef(null), mic = useRef(null), out = useRef(null);
   const send = useCallback((m) => { if (ws.current?.readyState === 1) ws.current.send(m instanceof ArrayBuffer ? m : JSON.stringify(m)); }, []);
@@ -44,7 +44,7 @@ export function useDhruv() {
   /** A soft rising note, so you know he heard you before he speaks. */
   const chime = useCallback(() => { const o = audio(), t = o.c.currentTime; o.c.resume(); const soft = o.c.createBiquadFilter(); soft.type = "lowpass"; soft.frequency.value = 1400; soft.connect(o.c.destination); for (const [f, at, v] of [[294, 0, 0.035], [440, 0.09, 0.03], [587, 0.18, 0.018]]) { const n = o.c.createOscillator(), g = o.c.createGain(); n.frequency.value = f; g.gain.setValueAtTime(0, t + at); g.gain.linearRampToValueAtTime(v, t + at + 0.09); g.gain.setTargetAtTime(0, t + at + 0.12, 0.22); n.connect(g); g.connect(soft); n.start(t + at); n.stop(t + at + 1.4); } }, [audio]);
 
-  const again = useRef(null), flow = useRef(0);
+  const study = useRef(null), stopNow = useRef(() => {}), again = useRef(null), flow = useRef(0);
   const micOff = useCallback(() => { mic.current?.off(); send({ type: "mic", on: false }); up({ mic: false }); }, [send, up]);
   const micOn = useCallback(async () => {
     mic.current ??= oneMic(async () => {
@@ -70,7 +70,7 @@ export function useDhruv() {
     const open = () => {
       const w = new WebSocket(`ws://${location.host}/?key=${KEY}`); w.binaryType = "arraybuffer"; ws.current = w;
       w.onopen = () => up({ on: true, note: "", moved: false });
-      w.onclose = (e) => { if (dead || ws.current !== w) return; quiet(); up((o) => ({ on: false, awake: false, dancing: false, ask: null, lights: {}, note: o.moved ? o.note : "Dhruv isn't running. Start him again from the desktop." })); if (w.moved) { if (shell) timer = setTimeout(take, 2000); } else if (e) timer = setTimeout(() => (location.protocol === "http:" ? fetch("/", { signal: AbortSignal.timeout(4000) }).then((r) => r.ok && location.reload()).catch(open) : open()), 2500); };
+      w.onclose = (e) => { if (dead || ws.current !== w) return; quiet(); shell?.control?.({ on: false }); up((o) => ({ on: false, awake: false, dancing: false, ask: null, lights: {}, note: o.moved ? o.note : "Dhruv isn't running. Start him again from the desktop." })); if (w.moved) { if (shell) timer = setTimeout(take, 2000); } else if (e) timer = setTimeout(() => (location.protocol === "http:" ? fetch("/", { signal: AbortSignal.timeout(4000) }).then((r) => r.ok && location.reload()).catch(open) : open()), 2500); };
       w.onmessage = ({ data }) => {
         if (data instanceof ArrayBuffer) return play(data);
         const m = JSON.parse(data);
@@ -84,6 +84,9 @@ export function useDhruv() {
         else if (m.type === "board") up({ board: m });
         else if (m.type === "unsaved") up({ unsaved: m.list });
         else if (m.type === "card") up({ card: { ...m.card, id: Date.now() } });
+        else if (m.type === "wall") up({ wall: m.wall && { ...m.wall, id: Date.now() } });
+        else if (m.type === "wallAdd") up((o) => ({ wall: o.wall && { ...o.wall, list: m.item.top ? [o.wall.list[0], m.item, ...o.wall.list.slice(1)] : [...o.wall.list, m.item] } }));
+        else if (m.type === "control") shell?.control?.(m);
         else if (m.type === "circle") { if (shell?.area) { shell.close(); up({ circle: { question: m.question }, card: null }); } else up({ note: "This works in the Dhruv app, not in a browser." }); }
         else if (m.type === "captured") { shell?.area(null); up({ circle: null }); }
         else if (m.type === "unseen") shell?.unseen?.(m.on);
@@ -121,14 +124,15 @@ export function useDhruv() {
   /* Earphones came or went: move to the microphone Windows now uses. */
   useEffect(() => { const md = navigator.mediaDevices; if (!md?.addEventListener) return; let t, outs = null; const plugged = async () => { const l = (await md.enumerateDevices().catch(() => [])).filter((d) => d.kind === "audiooutput" && !["default", "communications"].includes(d.deviceId)).map((d) => d.label); if (outs && l.some((x) => !outs.includes(x))) send({ type: "plugged" }); outs = l; }; plugged(); const look = () => { clearTimeout(t); t = setTimeout(async () => { plugged(); forgive(); useSpeaker(out.current?.c); const m = mic.current?.now; if (!m) return; const now = micNow(await md.enumerateDevices().catch(() => [])); if (now && now !== m.now && mic.current.now === m) { micOff(); micOn(); } }, 1200); }; md.addEventListener("devicechange", look); return () => { clearTimeout(t); md.removeEventListener("devicechange", look); }; }, [micOn, micOff, send]);
   useEffect(() => { shell?.mic(s.mic); }, [s.mic]);
-  useEffect(() => { if (!shell) return; const off = [shell.onMic((on) => (on ? micOn() : micOff())), shell.onWake(() => { micOn(); send({ type: "wake" }); }), shell.onAgain(() => { if (mic.current?.now) { micOff(); micOn(); } })]; /* The laptop woke up: its old sound line may be dead. */ return () => off.forEach((f) => f()); }, [micOn, micOff, send]);
+  useEffect(() => { if (!shell) return; const off = [shell.onMic((on) => (on ? micOn() : micOff())), shell.onWake(() => { micOn(); send({ type: "wake" }); }), shell.onHalt?.(() => stopNow.current()) || (() => {}), shell.onAgain(() => { if (mic.current?.now) { micOff(); micOn(); } })]; /* The laptop woke up: its old sound line may be dead. */ return () => off.forEach((f) => f()); }, [micOn, micOff, send]);
   /** Chosen in Settings: move over at once. */
   const useDevice = useCallback(async (kind, d) => { choose(kind, d); if (kind === "audiooutput") { await useSpeaker(audio().c); chime(); } else if (mic.current?.now) { micOff(); micOn(); } }, [audio, chime, micOff, micOn]);
   const clearNote = useCallback(() => up({ note: "" }), [up]), clearSaid = useCallback(() => up({ said: "", heard: "", forced: false }), [up]);
-  const endCircle = useCallback(() => up({ circle: null }), [up]), closeCard = useCallback(() => up({ card: null }), [up]), setDust = useCallback((dust) => up({ dust }), [up]);
+  const endCircle = useCallback(() => up({ circle: null }), [up]), closeCard = useCallback(() => up({ card: null }), [up]), closeWall = useCallback(() => up({ wall: null }), [up]), setDust = useCallback((dust) => up({ dust }), [up]);
   const tell = useCallback((note) => up({ note }), [up]), seen = useCallback((on) => up((o) => ({ lights: { ...o.lights, camera: on } })), [up]);
   const say = useCallback((text) => { audio().c.resume(); up({ heard: text, said: "", note: "", typed: true }); send({ type: "text", text }); }, [audio, send, up]);
   const stop = useCallback(() => { quiet(); send({ type: "stop" }); up({ ask: null, mode: "idle" }); }, [quiet, send, up]);
+  stopNow.current = stop;
   const fix = useCallback((was, now) => { up({ heard: now, said: "", typed: true }); send({ type: "fix", was, now }); }, [send, up]);
-  return { ...s, useDevice, fix, send, say, stop, micOn, micOff, level, bars, sound, clearNote, clearSaid, tell, seen, endCircle, closeCard, setDust };
+  return { ...s, study, useDevice, fix, send, say, stop, micOn, micOff, level, bars, sound, clearNote, clearSaid, tell, seen, endCircle, closeCard, closeWall, setDust };
 }

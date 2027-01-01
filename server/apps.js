@@ -10,7 +10,7 @@ export const APPS = [
   { id: "screen", name: "Screen", what: "Looks at the screen when you ask", tools: /^(?:read_screen|see_screen|ask_screen|look_window|use_item|type_into|choose_file|scroll|click|type_text|press_key|circle|form_fill)$/, words: /screen/ },
   { id: "projects", name: "Code projects", what: "Opens, checks and pushes your projects", tools: /^(?:projects|open_project|run_project|git_\w+|new_project|build_project)$/, words: /projects?|code|git ?hub/ },
   { id: "music", name: "Music and video", what: "YouTube, Spotify and what is playing", tools: /^(?:play|play_result|media|video|music_app)$/, words: /music|you ?tube|spotify|video/ },
-  { id: "web", name: "The web", what: "Searches, reads pages and watches prices", tools: /^(?:web_search|search_here|read_page|look_up|news|price_watch|open_site)$/, words: /web|internet|browser/ },
+  { id: "web", name: "The web", what: "Searches, reads pages and watches prices", tools: /^(?:web_search|search_here|read_page|look_up|show_about|news|price_watch|open_site)$/, words: /web|internet|browser/ },
   { id: "home", name: "Smart home", what: "Lights and plugs, through Home Assistant", tools: /^smart_home$/, words: /smart home|lights|home/ },
 ];
 export const refused = (tool) => { const off = settings().off, a = off.length && APPS.find((x) => off.includes(x.id) && x.tools.test(tool)); return a || null; };
